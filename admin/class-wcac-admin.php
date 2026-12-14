@@ -32,7 +32,6 @@ class WCAC_Admin {
 		add_action( 'admin_post_wcac_reset_access', array( $this, 'handle_reset_access' ) );
 		add_action( 'admin_post_wcac_save_tiers', array( $this, 'handle_save_tiers' ) );
 		add_action( 'admin_post_wcac_save_settings', array( $this, 'handle_save_settings' ) );
-		add_action( 'admin_post_wcac_connection_check', array( $this, 'handle_connection_check' ) );
 		add_action( 'admin_post_wcac_apply_preset', array( $this, 'handle_apply_preset' ) );
 		add_action( 'admin_post_wcac_regen_secret', array( $this, 'handle_regen_secret' ) );
 		add_action( 'admin_post_wcac_create_token', array( $this, 'handle_create_token' ) );
@@ -49,7 +48,7 @@ class WCAC_Admin {
 	}
 
 	/**
-	 * Styles the admin bar item: its icon, and red while AI access is stopped so it cannot be missed.
+	 * Styles the admin bar item: its icon, and red while The agent is stopped so it cannot be missed.
 	 * Added to WordPress's own admin bar stylesheet, only for users who see the item.
 	 */
 	public function admin_bar_style() {
@@ -74,12 +73,12 @@ class WCAC_Admin {
 			array(
 				'id'    => 'wcac-killswitch',
 				'title' => $paused
-					? WCAC_Icons::admin_bar_icon( 'player-pause' ) . esc_html__( 'AI access stopped: resume', 'windcodex-ai-agent-control' )
-					: WCAC_Icons::admin_bar_icon( 'shield' ) . esc_html__( 'Stop AI access', 'windcodex-ai-agent-control' ),
+					? WCAC_Icons::admin_bar_icon( 'player-pause' ) . esc_html__( 'Agent stopped: resume', 'windcodex-ai-agent-control' )
+					: WCAC_Icons::admin_bar_icon( 'shield' ) . esc_html__( 'Stop agent', 'windcodex-ai-agent-control' ),
 				'href'  => wp_nonce_url( admin_url( 'admin-post.php?action=' . $action ), $action ),
 				'meta'  => array(
 					'title'   => $paused ? __( 'Let AI apps connect again', 'windcodex-ai-agent-control' ) : __( 'Disconnect every AI app and refuse all calls until you resume', 'windcodex-ai-agent-control' ),
-					'onclick' => $paused ? '' : 'return confirm(' . wp_json_encode( __( 'Stop all AI access and disconnect every app?', 'windcodex-ai-agent-control' ) ) . ');',
+					'onclick' => $paused ? '' : 'return confirm(' . wp_json_encode( __( 'Stop the agent and disconnect every app?', 'windcodex-ai-agent-control' ) ) . ');',
 					'class'   => $paused ? 'wcac-ab-paused' : '',
 				),
 			)
@@ -91,7 +90,7 @@ class WCAC_Admin {
 		$this->require_admin();
 		check_admin_referer( 'wcac_stop_all' );
 		WCAC_Killswitch::stop( get_current_user_id() );
-		wp_safe_redirect( self::url( array( 'tab' => 'overview', 'wcac_notice' => 'stopped' ) ) );
+		wp_safe_redirect( self::url( array( 'tab' => 'access', 'wcac_notice' => 'stopped' ) ) );
 		exit;
 	}
 
@@ -99,7 +98,7 @@ class WCAC_Admin {
 		$this->require_admin();
 		check_admin_referer( 'wcac_resume_all' );
 		WCAC_Killswitch::resume();
-		wp_safe_redirect( self::url( array( 'tab' => 'overview', 'wcac_notice' => 'resumed' ) ) );
+		wp_safe_redirect( self::url( array( 'tab' => 'access', 'wcac_notice' => 'resumed' ) ) );
 		exit;
 	}
 
@@ -147,16 +146,8 @@ class WCAC_Admin {
 			WCAC_Icons::menu_icon(),
 			self::MENU_POSITION
 		);
-		foreach ( WCAC_Admin_UI::tabs() as $tab => $label ) {
-			add_submenu_page(
-				self::PAGE,
-				$label,
-				$label,
-				'manage_options',
-				'overview' === $tab ? self::PAGE : self::PAGE . '&tab=' . $tab,
-				'overview' === $tab ? array( 'WCAC_Admin_UI', 'render' ) : '__return_null'
-			);
-		}
+		add_submenu_page( self::PAGE, __( 'AI Agent', 'windcodex-ai-agent-control' ), __( 'AI Agent', 'windcodex-ai-agent-control' ), 'manage_options', self::PAGE, array( 'WCAC_Admin_UI', 'render' ) );
+		add_submenu_page( self::PAGE, __( 'Knowledge', 'windcodex-ai-agent-control' ), __( 'Knowledge', 'windcodex-ai-agent-control' ), 'manage_options', self::PAGE . '&tab=knowledge', '__return_null' );
 	}
 
 	/** Highlights the menu entry for the tab that is open. */
@@ -165,8 +156,7 @@ class WCAC_Admin {
 		if ( ! isset( $_GET['page'] ) || self::PAGE !== sanitize_key( wp_unslash( $_GET['page'] ) ) ) {
 			return $submenu_file;
 		}
-		$tab = WCAC_Admin_UI::current_tab();
-		return 'overview' === $tab ? self::PAGE : self::PAGE . '&tab=' . $tab;
+		return 'knowledge' === WCAC_Admin_UI::current_tab() ? self::PAGE . '&tab=knowledge' : self::PAGE;
 	}
 
 	/**
@@ -222,6 +212,7 @@ class WCAC_Admin {
 			return;
 		}
 		wp_enqueue_style( 'wcac-admin', plugins_url( 'assets/admin.css', WCAC_PLUGIN_FILE ), array( 'dashicons' ), self::asset_version( 'assets/admin.css' ) );
+		wp_enqueue_style( 'wcac-pro-tab', plugins_url( 'assets/pro-tab.css', WCAC_PLUGIN_FILE ), array( 'wcac-admin' ), self::asset_version( 'assets/pro-tab.css' ) );
 		wp_enqueue_script( 'wcac-admin', plugins_url( 'assets/admin.js', WCAC_PLUGIN_FILE ), array(), self::asset_version( 'assets/admin.js' ), true );
 	}
 
@@ -238,11 +229,26 @@ class WCAC_Admin {
 	public function handle_knowledge_add_page() {
 		$this->require_admin();
 		check_admin_referer( 'wcac_knowledge_add_page' );
-		$result = WCAC_Knowledge::add_page( isset( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0 );
-		if ( is_wp_error( $result ) ) {
-			$this->knowledge_back( false, $result->get_error_message() );
+		$ids   = isset( $_POST['post_ids'] ) && is_array( $_POST['post_ids'] ) ? array_filter( array_map( 'absint', wp_unslash( $_POST['post_ids'] ) ) ) : array();
+		$added = 0;
+		$error = __( 'Choose at least one page or post.', 'windcodex-ai-agent-control' );
+		foreach ( $ids as $id ) {
+			$result = WCAC_Knowledge::add_page( $id );
+			if ( is_wp_error( $result ) ) {
+				$error = $result->get_error_message();
+			} else {
+				++$added;
+			}
 		}
-		$this->knowledge_back( true, __( 'Shared. AI apps with the knowledge tools can now read it.', 'windcodex-ai-agent-control' ) );
+		if ( ! $added ) {
+			$this->knowledge_back( false, $error );
+		}
+		/* translators: %d: number of pages and posts */
+		$message = sprintf( _n( '%d item shared.', '%d items shared.', $added, 'windcodex-ai-agent-control' ), $added );
+		if ( $added < count( $ids ) ) {
+			$message .= ' ' . $error;
+		}
+		$this->knowledge_back( true, $message );
 	}
 
 	public function handle_knowledge_add_note() {
@@ -305,11 +311,16 @@ class WCAC_Admin {
 		$this->require_admin();
 		check_admin_referer( 'wcac_save_access_settings' );
 
+		// Safety and Manage post here. Each saves only its own fields, so neither resets the other.
+		if ( isset( $_POST['part'] ) && 'manage' === sanitize_key( wp_unslash( $_POST['part'] ) ) ) {
+			WCAC_Permissions::save_settings( array( 'redirect_uris' => isset( $_POST['redirect_uris'] ) ? WCAC_OAuth::clean_allowlist( sanitize_textarea_field( wp_unslash( $_POST['redirect_uris'] ) ) ) : '' ) );
+			$this->access_back( 'manage', 'saved' );
+		}
+
 		$settings = WCAC_Permissions::settings();
 		$changes  = array(
 			'allow_destructive' => ! empty( $_POST['allow_destructive'] ) ? 1 : 0,
 			'redact'            => ! empty( $_POST['redact'] ) ? 1 : 0,
-			'redirect_uris'     => isset( $_POST['redirect_uris'] ) ? WCAC_OAuth::clean_allowlist( sanitize_textarea_field( wp_unslash( $_POST['redirect_uris'] ) ) ) : '',
 		);
 
 		// Expiry: keep what is there, or one of the quick choices, or a date typed in site time.
@@ -329,7 +340,8 @@ class WCAC_Admin {
 		$changes['expires_at'] = $expires;
 
 		WCAC_Permissions::save_settings( $changes );
-		$this->access_back( 'settings', 'saved' );
+		update_option( WCAC_Permissions::OPTION_DESTRUCTIVE_UNLOCK, ! empty( $_POST['unlock'] ) ? 1 : 0, false );
+		$this->access_back( 'safety', 'saved' );
 	}
 
 	/** Signs every app out and puts access back to how it was on activation. */
@@ -338,7 +350,7 @@ class WCAC_Admin {
 		check_admin_referer( 'wcac_reset_access' );
 
 		WCAC_Permissions::reset();
-		$this->access_back( 'connection', 'reset' );
+		$this->access_back( 'connect', 'reset' );
 	}
 
 	/** Creates an access token for an app that cannot sign in. Shown once. */
@@ -353,7 +365,7 @@ class WCAC_Admin {
 		$token = WCAC_OAuth::issue_access_token( get_current_user_id(), $days );
 		set_transient( 'wcac_token_' . get_current_user_id(), $token, 5 * MINUTE_IN_SECONDS );
 
-		$this->access_back( 'connection', 'token_created' );
+		$this->access_back( 'connect', 'token_created' );
 	}
 
 	public function handle_regen_secret() {
@@ -363,7 +375,7 @@ class WCAC_Admin {
 		$creds = WCAC_OAuth::issue_credentials();
 		$this->stash_secret( $creds['secret'] );
 
-		$this->access_back( 'connection', 'secret_regenerated' );
+		$this->access_back( 'connect', 'secret_regenerated' );
 	}
 
 	public function handle_disconnect_all() {
@@ -372,7 +384,7 @@ class WCAC_Admin {
 
 		WCAC_OAuth::revoke_all();
 
-		$this->access_back( 'connection', 'revoked' );
+		$this->access_back( 'connect', 'revoked' );
 	}
 
 	public function handle_save_tiers() {
@@ -397,7 +409,7 @@ class WCAC_Admin {
 		update_option( WCAC_Tiers::OPTION_OVERRIDES, $overrides, false );
 		WCAC_Registry::flush();
 
-		wp_safe_redirect( self::url( array( 'tab' => 'tools', 'wcac_notice' => 'tiers_saved' ) ) );
+		wp_safe_redirect( self::url( array( 'tab' => 'settings', 'section' => 'tools', 'wcac_notice' => 'tiers_saved' ) ) );
 		exit;
 	}
 
@@ -421,22 +433,6 @@ class WCAC_Admin {
 
 	const CHECK_TRANSIENT = 'wcac_connection_check';
 
-	/**
-	 * Asks this site, from this site, the three things an AI app needs: does
-	 * the Authorization header reach PHP, and do both sign-in discovery
-	 * addresses answer with JSON. Stored briefly for the Settings tab.
-	 */
-	public function handle_connection_check() {
-		$this->require_admin();
-		check_admin_referer( 'wcac_connection_check' );
-
-		$results = $this->run_site_checks();
-
-		set_transient( self::CHECK_TRANSIENT, $results, HOUR_IN_SECONDS );
-		wp_safe_redirect( self::url( array( 'tab' => 'settings', 'section' => 'connect', 'wcac_notice' => 'check_done' ) ) );
-		exit;
-	}
-
 	/** The three live checks of the server: Authorization header, and both sign-in discovery addresses. */
 	private function run_site_checks() {
 		$args    = array( 'timeout' => 10, 'sslverify' => apply_filters( 'https_local_ssl_verify', false ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- a WordPress core filter.
@@ -448,7 +444,7 @@ class WCAC_Admin {
 		);
 		$body = is_wp_error( $ping ) ? null : json_decode( wp_remote_retrieve_body( $ping ), true );
 		if ( is_wp_error( $ping ) ) {
-			$results['header'] = array( 'unknown', $ping->get_error_message() );
+			$results['header'] = array( 'unknown', sprintf( /* translators: %s: error message */ __( 'Authorization header: %s', 'windcodex-ai-agent-control' ), $ping->get_error_message() ) );
 		} elseif ( ! empty( $body['authorization_received'] ) ) {
 			$results['header'] = array( 'ok', __( 'The Authorization header reaches WordPress.', 'windcodex-ai-agent-control' ) );
 		} else {
@@ -460,7 +456,7 @@ class WCAC_Admin {
 			$json     = is_wp_error( $response ) ? null : json_decode( wp_remote_retrieve_body( $response ), true );
 			$key      = 'wk_' . $name;
 			if ( is_wp_error( $response ) ) {
-				$results[ $key ] = array( 'unknown', $response->get_error_message() );
+				$results[ $key ] = array( 'unknown', '/.well-known/' . $name . WCAC_OAuth::SUFFIX . ': ' . $response->get_error_message() );
 			} elseif ( is_array( $json ) && 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
 				/* translators: %s: address path */
 				$results[ $key ] = array( 'ok', sprintf( __( '%s answers with JSON.', 'windcodex-ai-agent-control' ), '/.well-known/' . $name . WCAC_OAuth::SUFFIX ) );
@@ -479,29 +475,31 @@ class WCAC_Admin {
 		check_admin_referer( 'wcac_test_connection' );
 
 		$rows = WCAC_Admin_UI::access_checks();
-		foreach ( $this->run_site_checks() as $check ) {
+		$server = $this->run_site_checks();
+		set_transient( self::CHECK_TRANSIENT, $server, HOUR_IN_SECONDS ); // For the support information box.
+		foreach ( $server as $check ) {
 			$rows[] = array( $check[0], $check[1] );
 		}
 		set_transient( 'wcac_test_' . get_current_user_id(), array( 'time' => time(), 'rows' => $rows ), 5 * MINUTE_IN_SECONDS );
 
-		$this->access_back( 'connection', 'tested' );
+		$this->access_back( 'connect', 'tested' );
 	}
 
 	public function handle_save_settings() {
 		$this->require_admin();
 		check_admin_referer( 'wcac_save_settings' );
 
-		update_option( WCAC_Permissions::OPTION_DESTRUCTIVE_UNLOCK, ! empty( $_POST['unlock'] ) ? 1 : 0, false );
-		update_option( WCAC_Cleanup::OPTION_REMOVE_DATA, ! empty( $_POST['remove_data'] ) ? 1 : 0, false );
-		update_option( 'wcac_dcr_enabled', ! empty( $_POST['dcr'] ) ? 1 : 0, false );
-		$source = isset( $_POST['ip_source'] ) ? sanitize_key( wp_unslash( $_POST['ip_source'] ) ) : 'direct';
-		update_option( WCAC_Limiter::OPTION_SOURCE, isset( WCAC_Limiter::ip_sources()[ $source ] ) ? $source : 'direct', false );
+		// Each section saves only its own fields, so saving one never resets the other.
+		$section = isset( $_POST['section'] ) && 'advanced' === sanitize_key( wp_unslash( $_POST['section'] ) ) ? 'advanced' : 'general';
+		if ( 'advanced' === $section ) {
+			$source = isset( $_POST['ip_source'] ) ? sanitize_key( wp_unslash( $_POST['ip_source'] ) ) : 'direct';
+			update_option( WCAC_Limiter::OPTION_SOURCE, isset( WCAC_Limiter::ip_sources()[ $source ] ) ? $source : 'direct', false );
+		} else {
+			update_option( WCAC_Cleanup::OPTION_REMOVE_DATA, ! empty( $_POST['remove_data'] ) ? 1 : 0, false );
+			update_option( 'wcac_dcr_enabled', ! empty( $_POST['dcr'] ) ? 1 : 0, false );
+		}
 
-		$notice = 'settings_saved';
-
-		$section = isset( $_POST['section'] ) ? sanitize_key( wp_unslash( $_POST['section'] ) ) : '';
-		$section = isset( WCAC_Admin_UI::settings_section_keys()[ $section ] ) ? $section : 'safety';
-		wp_safe_redirect( self::url( array( 'tab' => 'settings', 'section' => $section, 'wcac_notice' => $notice ) ) );
+		wp_safe_redirect( self::url( array( 'tab' => 'settings', 'section' => $section, 'wcac_notice' => 'settings_saved' ) ) );
 		exit;
 	}
 

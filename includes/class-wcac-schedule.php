@@ -79,7 +79,7 @@ class WCAC_Schedule {
 				'reason'  => 'access_expired',
 				'message' => sprintf(
 					/* translators: %s: date and time the access ended */
-					__( 'AI access to this site ended on %s. Ask the site owner to extend it.', 'windcodex-ai-agent-control' ),
+					__( 'The agent\'s access to this site ended on %s. Ask the site owner to extend it.', 'windcodex-ai-agent-control' ),
 					wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), self::expiry_ts( $settings ) )
 				),
 			);

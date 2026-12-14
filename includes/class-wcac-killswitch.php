@@ -43,6 +43,6 @@ class WCAC_Killswitch {
 
 	/** What an AI app is told while the site is stopped. */
 	public static function message() {
-		return 'The site owner has stopped AI access to this site. Nothing can run until they resume it. Tell the user.';
+		return 'The site owner has stopped the agent on this site. Nothing can run until they resume it. Tell the user.';
 	}
 }

@@ -4,7 +4,7 @@ Tags: mcp, ai-agent, ai, permissions, woocommerce
 Requires at least: 6.9
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,7 +21,7 @@ Whether you want help writing posts, tidying media, answering comments or lookin
 = How It Works =
 
 1. Install and activate the plugin. Access starts as View only.
-2. Go to **AI Agent Control > AI access > Connection** and copy the connector address.
+2. Go to **AI Agent Control > AI Agent > Connect** and copy the connector address.
 3. In the AI app, add a custom connector with that address.
 4. Sign in to WordPress as an administrator and approve. The approval screen shows what the app may do.
 5. The AI app now sees only the tools you granted.
@@ -44,7 +44,7 @@ The tool only looks: list, search and read. View only grants every rated Read to
 The tool creates or changes something, such as writing a post or replying to a comment. You turn these on yourself.
 
 **Destructive**
-The tool removes something, such as moving a post to the trash. It needs write access, the destructive switch under AI access and the site-wide unlock.
+The tool removes something, such as moving a post to the trash. It needs write access and both delete switches under AI Agent > Safety.
 
 A tool nobody has rated is treated as Write, or as Destructive when its name says it deletes or replaces things. Never as Read.
 
@@ -62,7 +62,7 @@ A tool nobody has rated is treated as Write, or as Destructive when its name say
 * **Kill switch** – Under Settings and in the admin bar. Nothing is deleted.
 * **Activity log** – The 100 most recent calls from the last 7 days, with totals, search and risk and period filters. Arguments and results are not stored.
 * **Site knowledge** – Share pages, posts and notes you pick, such as shipping and returns, so AI apps answer from what your site says.
-* **Connection checks** – A test button says which step fails, and a connection check tests your server's Authorization header and sign-in addresses.
+* **Connection checks** – The Test connection button says which step fails, including your server's Authorization header and sign-in addresses.
 * **Support information** – Versions, tables and states, ready to copy. No keys, secrets, tokens, names or addresses.
 * **Rate limit** – 120 calls per minute for each app.
 
@@ -103,7 +103,7 @@ When the AI app calls a tool, the result goes back to that app: for example the 
 
 * AI Agent Control only governs its own connector. Other connectors, such as the MCP Adapter plugin, are not limited by these permissions. The plugin warns you when it detects the MCP Adapter.
 * The AI app must reach your site over HTTPS, so a site on `localhost` cannot be used with Claude's website connectors.
-* Ratings from other plugins are only as good as the plugin makes them. You can change any rating on the Tools tab.
+* Ratings from other plugins are only as good as the plugin makes them. You can change any rating under Settings > Tools.
 * This plugin controls what an AI app may do on your site. It cannot control what that app does with what it reads.
 
 = For developers =
@@ -149,15 +149,15 @@ The admin screens use icons from Tabler Icons (https://tabler.io/icons), MIT lic
 1. Upload the `windcodex-ai-agent-control` folder to `/wp-content/plugins/`, or install it from Plugins > Add New.
 2. Activate the plugin.
 3. Go to AI Agent Control in the admin menu.
-4. Under AI access > Connection, copy the connector address and add it to your AI app as a custom connector.
+4. Under AI Agent > Connect, copy the connector address and add it to your AI app as a custom connector.
 
 = Connecting Claude =
 
 1. In Claude, add a custom connector.
-2. Paste the connector address from the Connection page. It looks like `https://your-site.com/wp-json/windcodex-agent-control/v1/mcp`.
+2. Paste the connector address from the Connect tab. It looks like `https://your-site.com/wp-json/windcodex-agent-control/v1/mcp`.
 3. Sign in to WordPress when Claude asks and approve.
 
-If your AI app asks for a client ID and secret instead, open the Connection page, find "Client ID and secret", create them, and enter the credentials in the app's advanced settings.
+If your AI app asks for a client ID and secret instead, open the Connect tab, find "Client ID and secret", create them, and enter the credentials in the app's advanced settings.
 
 == Frequently Asked Questions ==
 
@@ -171,7 +171,7 @@ Access starts with the View only profile, which grants every rated Read tool: an
 
 = Which pages can an AI app read through site knowledge? =
 
-Only the ones you add on the Knowledge tab, and only while they are published and have no password. The app gets the plain text, with no shortcodes run.
+Only the ones you add on the Knowledge page, and only while they are published and have no password. The app gets the plain text, with no shortcodes run.
 
 = What counts as Destructive? =
 
@@ -183,7 +183,7 @@ The reason is in the message and on the Activity tab: no access to that tool, on
 
 = Can I connect an app that cannot sign in? =
 
-Yes. Go to AI access > Connection and create an access token. The app sends it as a Bearer token. It is shown once and stops working when you disconnect all apps.
+Yes. Go to AI Agent > Connect and create an access token. The app sends it as a Bearer token. It is shown once and stops working when you disconnect all apps.
 
 = Can I connect more than one AI app? =
 
@@ -191,11 +191,11 @@ Yes. Claude, ChatGPT and others can all be connected, each after you approve it.
 
 = How do I disconnect an AI app? =
 
-Go to AI access > Connection and choose Disconnect all. To clear everything and start again from View only, press Reset access under AI access > Settings.
+Go to AI Agent > Connect and choose Disconnect all. To clear everything and start again from View only, press Reset agent under AI Agent > Manage.
 
 = Every call returns 401 even though I connected. =
 
-Your server is probably removing the `Authorization` header before PHP sees it. Run the Connection check under Settings to confirm. Add this line to `.htaccess`, inside the `<IfModule mod_rewrite.c>` block just under `RewriteEngine On`:
+Your server is probably removing the `Authorization` header before PHP sees it. Run Test connection under AI Agent > Connect to confirm. Add this line to `.htaccess`, inside the `<IfModule mod_rewrite.c>` block just under `RewriteEngine On`:
 
 `RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]`
 
@@ -215,7 +215,7 @@ The plugin itself does not contact any outside server, and it has no tracking or
 
 This plugin does not call any outside server on its own. It answers requests from the AI apps you connect and approve, such as Claude (Anthropic), ChatGPT (OpenAI), Grok (xAI) or Cursor (Anysphere).
 
-What is sent, and when: only when the connected AI app calls a tool you granted, the plugin sends that tool's result back to the app. Depending on the tools you grant, this can include the title, text, status and dates of posts and pages, category and tag names, media file details, menu items, user accounts (display name and role; email addresses are masked by default), a site overview (versions, theme and plugins), comments with the commenter's name (their email address is masked by default), the pages and notes you share on the Knowledge tab, and the results of any tool from WordPress or another plugin you grant, such as WooCommerce order and product details (customer names, emails, phone numbers and addresses are masked by default). Nothing is sent before you approve the app, and nothing is sent after you disconnect it or press the kill switch.
+What is sent, and when: only when the connected AI app calls a tool you granted, the plugin sends that tool's result back to the app. Depending on the tools you grant, this can include the title, text, status and dates of posts and pages, category and tag names, media file details, menu items, user accounts (display name and role; email addresses are masked by default), a site overview (versions, theme and plugins), comments with the commenter's name (their email address is masked by default), the pages and notes you share on the Knowledge page, and the results of any tool from WordPress or another plugin you grant, such as WooCommerce order and product details (customer names, emails, phone numbers and addresses are masked by default). Nothing is sent before you approve the app, and nothing is sent after you disconnect it or press the kill switch.
 
 That data is then handled by the company behind the AI app, under its own terms and privacy policy:
 
@@ -224,23 +224,37 @@ That data is then handled by the company behind the AI app, under its own terms 
 * Grok (xAI): https://x.ai/legal/terms-of-service and https://x.ai/legal/privacy-policy
 * Cursor (Anysphere): https://cursor.com/terms-of-service and https://cursor.com/privacy
 
-The connection check and the Test connection button send requests to your own site's address only.
+The Test connection button sends requests to your own site's address only.
 
 == Screenshots ==
 
-1. The Overview: what needs attention first, then calls, the live feed and connected apps.
+1. Activity: calls per day, what was changed or blocked, and a log of every call.
 2. Connect an AI app from one address, with steps for Claude, ChatGPT, Grok, Cursor and Claude Code.
-3. AI access settings, with expiry and the Reset access button.
-4. Per-tool permissions, in sections such as Posts and pages, Media and WooCommerce.
-5. Tools: risk ratings for every tool, including the 40 built-in ones.
+3. Safety: two delete switches, hidden customer details and an end date for access.
+4. Permissions: choose what AI apps may read or change, tool by tool.
+5. Tools: a risk rating for every tool, which you can change.
 6. Knowledge: share pages and notes AI apps can answer from.
-
 == Changelog ==
 
+= 1.1.0 =
+* New: simpler layout with AI Agent, Activity and Settings tabs, and Knowledge in the menu.
+* New: AI Agent shows what needs your attention, then Connect, Permissions, Safety and Manage.
+* New: Activity replaces the Overview, with a calls per day chart.
+* New: share several pages and posts to Knowledge at once.
+* Improved: tabs open and settings save without reloading the page.
+* Improved: both delete switches are together under AI Agent > Safety.
+* Improved: emergency stop, sign-in callbacks and Reset agent are under AI Agent > Manage.
+* Improved: one Test connection button, with connected apps shown at the top.
+* Improved: Tools moved under Settings, with simpler Permissions, Activity and Knowledge screens.
+* Added a Help menu and a PRO Features tab.
+
 = 1.0.0 =
-* Initial release: View only access ready on activation, 40 built-in tools for posts, pages, categories, media, menus, comments, users and the site, site knowledge, one permission table for the tools other plugins register, per-tool permissions with No access and View only profiles, risk ratings, destructive lock, one-address connect with steps for Claude, ChatGPT, Grok, Cursor and Claude Code, access tokens for apps that cannot sign in, expiry, Reset access, customer-detail masking, kill switch, a 7-day activity log, a connection check, support information and a test button.
+* Initial release: View only access ready on activation, 40 built-in tools for posts, pages, categories, media, menus, comments, users and the site, site knowledge, one permission table for the tools other plugins register, per-tool permissions with No access and View only profiles, risk ratings, destructive lock, one-address connect with steps for Claude, ChatGPT, Grok, Cursor and Claude Code, access tokens for apps that cannot sign in, expiry, Reset agent, customer-detail masking, kill switch, a 7-day activity log, a connection check, support information and a test button.
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+New menu and tabs. Your permissions and settings stay as they are.
 
 = 1.0.0 =
 First release.

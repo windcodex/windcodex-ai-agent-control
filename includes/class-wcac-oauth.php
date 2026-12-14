@@ -360,7 +360,7 @@ class WCAC_OAuth {
 
 	public function handle_authorize() {
 		if ( WCAC_Killswitch::is_paused() ) {
-			wp_die( esc_html__( 'AI access is stopped on this site, so no app can connect right now. Resume it under AI Agent Control first.', 'windcodex-ai-agent-control' ), 'AI Agent Control', array( 'response' => 503 ) );
+			wp_die( esc_html__( 'The agent is stopped on this site, so no app can connect right now. Resume it under AI Agent Control first.', 'windcodex-ai-agent-control' ), 'AI Agent Control', array( 'response' => 503 ) );
 		}
 		if ( ! is_user_logged_in() ) {
 			auth_redirect();
@@ -550,7 +550,7 @@ class WCAC_OAuth {
 
 	public function handle_consent() {
 		if ( WCAC_Killswitch::is_paused() ) {
-			wp_die( esc_html__( 'AI access is stopped on this site, so no app can connect right now.', 'windcodex-ai-agent-control' ), 'AI Agent Control', array( 'response' => 503 ) );
+			wp_die( esc_html__( 'The agent is stopped on this site, so no app can connect right now.', 'windcodex-ai-agent-control' ), 'AI Agent Control', array( 'response' => 503 ) );
 		}
 		if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) ) {
 			wp_die( esc_html__( 'Only administrators can connect an AI app to this site.', 'windcodex-ai-agent-control' ), 'AI Agent Control', array( 'response' => 403 ) );
@@ -643,7 +643,7 @@ class WCAC_OAuth {
 		global $wpdb;
 
 		if ( WCAC_Killswitch::is_paused() ) {
-			return $this->register_error( 'temporarily_unavailable', 'AI access is stopped on this site.', 503 );
+			return $this->register_error( 'temporarily_unavailable', 'The agent is stopped on this site.', 503 );
 		}
 		if ( ! self::dcr_enabled() ) {
 			return $this->register_error( 'access_denied', 'Registration is turned off on this site. Ask the site owner for a client ID and secret.', 403 );
@@ -744,7 +744,7 @@ class WCAC_OAuth {
 
 	public function rest_token( WP_REST_Request $request ) {
 		if ( WCAC_Killswitch::is_paused() ) {
-			$response = new WP_REST_Response( array( 'error' => 'temporarily_unavailable', 'error_description' => 'AI access is stopped on this site.' ), 503 );
+			$response = new WP_REST_Response( array( 'error' => 'temporarily_unavailable', 'error_description' => 'The agent is stopped on this site.' ), 503 );
 			$response->header( 'Cache-Control', 'no-store' );
 			return $response;
 		}

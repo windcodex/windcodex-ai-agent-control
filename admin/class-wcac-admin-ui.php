@@ -11,54 +11,120 @@ class WCAC_Admin_UI {
 
 	/* ---------- Page shell ---------- */
 
+	/** The top tabs. Knowledge has its own entry in the WordPress menu. */
 	public static function tabs() {
 		return array(
-			'overview'  => __( 'Overview', 'windcodex-ai-agent-control' ),
-			'access'    => __( 'AI access', 'windcodex-ai-agent-control' ),
-			'tools'     => __( 'Tools', 'windcodex-ai-agent-control' ),
-			'knowledge' => __( 'Knowledge', 'windcodex-ai-agent-control' ),
-			'activity'  => __( 'Activity', 'windcodex-ai-agent-control' ),
-			'settings'  => __( 'Settings', 'windcodex-ai-agent-control' ),
+			'access'   => __( 'AI Agent', 'windcodex-ai-agent-control' ),
+			'activity' => __( 'Activity', 'windcodex-ai-agent-control' ),
+			'settings' => __( 'Settings', 'windcodex-ai-agent-control' ),
+			'pro'      => __( 'PRO Features', 'windcodex-ai-agent-control' ),
 		);
 	}
 
 	public static function current_tab() {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation.
 		$tab = isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : '';
-		if ( 'connect' === $tab || 'agents' === $tab ) {
-			return 'access'; // Older links.
+		if ( 'knowledge' === $tab ) {
+			return 'knowledge';
 		}
-		return isset( self::tabs()[ $tab ] ) ? $tab : 'overview';
+		if ( 'tools' === $tab ) {
+			return 'settings'; // Older links: Tools is now under Settings.
+		}
+		return isset( self::tabs()[ $tab ] ) ? $tab : 'access'; // Also Overview, Connect and Agents links.
 	}
 
+	/** The side tabs of AI access and Settings. */
+	private static function sections( $tab ) {
+		if ( 'settings' === $tab ) {
+			return array(
+				'general'  => array( __( 'General', 'windcodex-ai-agent-control' ), 'admin-generic' ),
+				'tools'    => array( __( 'Tools', 'windcodex-ai-agent-control' ), 'admin-tools' ),
+				'advanced' => array( __( 'Advanced & status', 'windcodex-ai-agent-control' ), 'clipboard' ),
+			);
+		}
+		return array(
+			'connect'     => array( __( 'Connect', 'windcodex-ai-agent-control' ), 'admin-links' ),
+			'permissions' => array( __( 'Permissions', 'windcodex-ai-agent-control' ), 'shield' ),
+			'safety'      => array( __( 'Safety', 'windcodex-ai-agent-control' ), 'lock' ),
+			'manage'      => array( __( 'Manage', 'windcodex-ai-agent-control' ), 'admin-generic' ),
+		);
+	}
+
+	/** The side tab that is open. Addresses saved from version 1.0.0 lead to the same settings. */
+	private static function current_section( $tab ) {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only navigation.
+		$section = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( $_GET['section'] ) ) : '';
+		if ( isset( $_GET['tab'] ) && 'tools' === sanitize_key( wp_unslash( $_GET['tab'] ) ) ) {
+			$section = 'tools';
+		}
+		// phpcs:enable WordPress.Security.NonceVerification.Recommended
+		$old     = 'settings' === $tab
+			? array( 'safety' => 'general', 'connect' => 'advanced' )
+			: array( 'connection' => 'connect', 'settings' => 'safety' );
+		$section = isset( $old[ $section ] ) ? $old[ $section ] : $section;
+		$all     = self::sections( $tab );
+		return isset( $all[ $section ] ) ? $section : (string) key( $all );
+	}
+
+	private static function side_nav( $tab, $section, $label ) {
+		?>
+		<nav class="wcac-sidenav" aria-label="<?php echo esc_attr( $label ); ?>">
+			<?php foreach ( self::sections( $tab ) as $key => $info ) : ?>
+				<a class="<?php echo $key === $section ? 'is-active' : ''; ?>" href="<?php echo esc_url( WCAC_Admin::url( array( 'tab' => $tab, 'section' => $key ) ) ); ?>" <?php echo $key === $section ? 'aria-current="page"' : ''; ?>>
+					<?php WCAC_Icons::render( $info[1] ); ?><?php echo esc_html( $info[0] ); ?>
+				</a>
+			<?php endforeach; ?>
+		</nav>
+		<?php
+	}
+
+	/**
+	 * Draws the screen. "5 minutes" and the like are wrapped in an invisible mark, so admin.js can tell
+	 * that a screen which differs only in such words has not really changed.
+	 */
 	public static function render() {
+		add_filter( 'human_time_diff', array( __CLASS__, 'mark_time' ) );
+		self::screen();
+		remove_filter( 'human_time_diff', array( __CLASS__, 'mark_time' ) );
+	}
+
+	/** U+2063, the invisible separator, on both sides. */
+	public static function mark_time( $span ) {
+		return "\xE2\x81\xA3" . $span . "\xE2\x81\xA3";
+	}
+
+	private static function screen() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
 
-		$tab = self::current_tab();
+		$tab   = self::current_tab();
+		$title = 'knowledge' === $tab ? __( 'Knowledge', 'windcodex-ai-agent-control' ) : self::tabs()[ $tab ];
 		?>
-		<div class="wrap wcac-wrap">
+		<div class="wrap wcac-wrap" data-wcac-leave="<?php esc_attr_e( 'You have unsaved changes. Leave without saving?', 'windcodex-ai-agent-control' ); ?>" data-wcac-saving="<?php esc_attr_e( 'Saving…', 'windcodex-ai-agent-control' ); ?>" data-wcac-working="<?php esc_attr_e( 'Working…', 'windcodex-ai-agent-control' ); ?>" data-wcac-failed="<?php esc_attr_e( 'That did not work. Reload the page and try again.', 'windcodex-ai-agent-control' ); ?>" data-wcac-close="<?php esc_attr_e( 'Close', 'windcodex-ai-agent-control' ); ?>">
 			<h1 class="screen-reader-text"><?php esc_html_e( 'AI Agent Control', 'windcodex-ai-agent-control' ); ?></h1>
 			<?php // WordPress moves every admin notice to just after this marker, so they sit above the app. ?>
 			<hr class="wp-header-end">
 
 			<header class="wcac-top">
 				<div class="wcac-breadcrumb">
-					<a href="<?php echo esc_url( WCAC_Admin::url( array( 'tab' => 'overview' ) ) ); ?>"><?php esc_html_e( 'AI Agent Control', 'windcodex-ai-agent-control' ); ?></a>
+					<a href="<?php echo esc_url( WCAC_Admin::url( array( 'tab' => 'access' ) ) ); ?>"><?php esc_html_e( 'AI Agent Control', 'windcodex-ai-agent-control' ); ?></a>
 					<span class="wcac-breadcrumb-sep">/</span>
-					<span><?php echo esc_html( self::tabs()[ $tab ] ); ?></span>
+					<span><?php echo esc_html( $title ); ?></span>
 				</div>
+				<?php self::help_menu(); ?>
 			</header>
 
+			<?php if ( 'knowledge' !== $tab ) : ?>
 			<nav class="wcac-tabs" aria-label="<?php esc_attr_e( 'AI Agent Control sections', 'windcodex-ai-agent-control' ); ?>">
 				<?php foreach ( self::tabs() as $key => $label ) : ?>
-					<a class="wcac-tab <?php echo $key === $tab ? 'is-active' : ''; ?>" href="<?php echo esc_url( WCAC_Admin::url( array( 'tab' => $key ) ) ); ?>" <?php echo $key === $tab ? 'aria-current="page"' : ''; ?>>
+					<a class="wcac-tab <?php echo $key === $tab ? 'is-active' : ''; ?><?php echo 'pro' === $key ? ' is-pro' : ''; ?>" href="<?php echo esc_url( WCAC_Admin::url( array( 'tab' => $key ) ) ); ?>" <?php echo $key === $tab ? 'aria-current="page"' : ''; ?>>
 						<?php WCAC_Icons::render( self::TAB_ICONS[ $key ] ?? 'admin-generic' ); ?>
 						<?php echo esc_html( $label ); ?>
 					</a>
 				<?php endforeach; ?>
 			</nav>
+			<?php endif; ?>
 
 			<main class="wcac-page">
 				<?php if ( ! function_exists( 'wp_get_abilities' ) ) : ?>
@@ -66,12 +132,14 @@ class WCAC_Admin_UI {
 				<?php else : ?>
 					<?php self::paused_banner(); ?>
 					<?php self::notice(); ?>
-					<?php self::info_bar( $tab ); ?>
+					<?php
+					$section = 'settings' === $tab ? self::current_section( $tab ) : '';
+					if ( 'pro' !== $tab ) {
+						self::info_bar( 'tools' === $section ? 'tools' : $tab );
+					}
+					?>
 					<?php
 					switch ( $tab ) {
-						case 'tools':
-							self::tools_tab();
-							break;
 						case 'knowledge':
 							self::knowledge_tab();
 							break;
@@ -81,11 +149,11 @@ class WCAC_Admin_UI {
 						case 'settings':
 							self::settings_tab();
 							break;
-						case 'access':
-							self::access_tab();
+						case 'pro':
+							require __DIR__ . '/view-pro.php';
 							break;
 						default:
-							self::overview_tab();
+							self::access_tab();
 					}
 					?>
 				<?php endif; ?>
@@ -94,16 +162,40 @@ class WCAC_Admin_UI {
 		<?php
 	}
 
+	/** The Help button in the header: documentation, support, a review and the Pro tab. */
+	private static function help_menu() {
+		$links = array(
+			array( 'book', __( 'Documentation', 'windcodex-ai-agent-control' ), 'https://docs.windcodex.com/docs/ai-agent-control' ),
+			array( 'lifebuoy', __( 'Support Forum', 'windcodex-ai-agent-control' ), 'https://wordpress.org/support/plugin/windcodex-ai-agent-control/' ),
+			array( 'star', __( 'Submit a Review', 'windcodex-ai-agent-control' ), 'https://wordpress.org/support/plugin/windcodex-ai-agent-control/reviews/#new-post' ),
+		);
+		?>
+		<div class="wcac-help-wrap">
+			<button type="button" class="wcac-help-btn" data-wcac-help aria-expanded="false" aria-haspopup="true" aria-controls="wcac-help-menu">
+				<?php WCAC_Icons::render( 'book' ); ?><?php esc_html_e( 'Help', 'windcodex-ai-agent-control' ); ?>
+			</button>
+			<div class="wcac-help-menu" id="wcac-help-menu" hidden>
+				<div class="wcac-help-head">
+					<strong><?php esc_html_e( 'Need a hand?', 'windcodex-ai-agent-control' ); ?></strong>
+					<span><?php esc_html_e( 'AI Agent Control help and links', 'windcodex-ai-agent-control' ); ?></span>
+				</div>
+				<?php foreach ( $links as $link ) : ?>
+					<a href="<?php echo esc_url( $link[2] ); ?>" target="_blank" rel="noopener"><?php WCAC_Icons::render( $link[0] ); ?><?php echo esc_html( $link[1] ); ?></a>
+				<?php endforeach; ?>
+				<a href="<?php echo esc_url( WCAC_Admin::url( array( 'tab' => 'pro' ) ) ); ?>"><?php WCAC_Icons::render( 'award' ); ?><?php esc_html_e( 'See PRO features', 'windcodex-ai-agent-control' ); ?></a>
+			</div>
+		</div>
+		<?php
+	}
+
 	/* ---------- Small building blocks ---------- */
 
 	/** The icon on each tab. */
 	const TAB_ICONS = array(
-		'overview'  => 'dashboard',
-		'access'    => 'businessperson',
-		'tools'     => 'admin-tools',
-		'knowledge' => 'book-alt',
-		'activity'  => 'clipboard',
-		'settings'  => 'admin-generic',
+		'access'   => 'businessperson',
+		'activity' => 'clipboard',
+		'settings' => 'admin-generic',
+		'pro'      => 'award',
 	);
 
 	/**
@@ -120,7 +212,13 @@ class WCAC_Admin_UI {
 
 		switch ( $tab ) {
 			case 'access':
-				return;
+				$apps = WCAC_OAuth::active_connection_count();
+				/* translators: %s: number of connected apps */
+				$lead = $apps ? sprintf( _n( '%s app is connected.', '%s apps are connected.', $apps, 'windcodex-ai-agent-control' ), number_format_i18n( $apps ) ) : __( 'No apps are connected yet.', 'windcodex-ai-agent-control' );
+				$text = WCAC_Permissions::settings()->allow_destructive && WCAC_Permissions::is_destructive_unlocked()
+					? esc_html__( 'AI apps may use destructive tools.', 'windcodex-ai-agent-control' )
+					: esc_html__( 'Destructive tools are locked.', 'windcodex-ai-agent-control' );
+				break;
 
 			case 'tools':
 				$tools   = WCAC_Registry::get_tools();
@@ -181,12 +279,12 @@ class WCAC_Admin_UI {
 
 			case 'settings':
 				if ( WCAC_Killswitch::is_paused() ) {
-					$lead = __( 'AI access is stopped.', 'windcodex-ai-agent-control' );
+					$lead = __( 'The agent is stopped.', 'windcodex-ai-agent-control' );
 					$text = esc_html__( 'Every call is refused until you resume.', 'windcodex-ai-agent-control' );
 				} else {
-					$lead = __( 'AI access is on.', 'windcodex-ai-agent-control' );
+					$lead = __( 'The agent is on.', 'windcodex-ai-agent-control' );
 					$text = WCAC_Permissions::is_destructive_unlocked()
-						? esc_html__( 'Destructive tools are unlocked.', 'windcodex-ai-agent-control' )
+						? esc_html__( 'The site delete switch is on. AI apps also need the second switch.', 'windcodex-ai-agent-control' )
 						: esc_html__( 'Destructive tools are locked.', 'windcodex-ai-agent-control' );
 				}
 				break;
@@ -221,7 +319,7 @@ class WCAC_Admin_UI {
 		<div class="wcac-notice is-error" role="alert">
 			<?php WCAC_Icons::render( 'controls-pause' ); ?>
 			<div style="flex:1;">
-				<strong><?php esc_html_e( 'AI access is stopped.', 'windcodex-ai-agent-control' ); ?></strong>
+				<strong><?php esc_html_e( 'The agent is stopped.', 'windcodex-ai-agent-control' ); ?></strong>
 				<?php
 				/* translators: 1: date and time, 2: user name */
 				echo esc_html( sprintf( __( 'Stopped %1$s by %2$s. Every call is refused and no app can connect.', 'windcodex-ai-agent-control' ), self::local_time( gmdate( 'Y-m-d H:i:s', (int) $info['time'] ) ), $who ? $who->display_name : __( 'an administrator', 'windcodex-ai-agent-control' ) ) );
@@ -246,7 +344,6 @@ class WCAC_Admin_UI {
 			'permissions_saved'  => array( 'success', __( 'Permissions saved.', 'windcodex-ai-agent-control' ) ),
 			'reset'              => array( 'success', __( 'Access was reset. Every app was signed out and permissions are back to View only.', 'windcodex-ai-agent-control' ) ),
 			'settings_saved'     => array( 'success', __( 'Settings saved.', 'windcodex-ai-agent-control' ) ),
-			'check_done'         => array( 'success', __( 'Connection check finished. See the result under Connection check.', 'windcodex-ai-agent-control' ) ),
 			'tested'             => array( 'success', __( 'Test finished. The result is under Test connection.', 'windcodex-ai-agent-control' ) ),
 			'token_created'      => array( 'success', __( 'Access token created. Copy it now: it is shown once.', 'windcodex-ai-agent-control' ) ),
 			'secret_regenerated' => array( 'success', __( 'New secret created. Existing connections were disconnected.', 'windcodex-ai-agent-control' ) ),
@@ -283,23 +380,6 @@ class WCAC_Admin_UI {
 				<a class="button button-primary button-large" href="<?php echo esc_url( $action[0] ); ?>"><?php echo esc_html( $action[1] ); ?></a>
 			<?php endif; ?>
 		</section>
-		<?php
-	}
-
-	/** A number tile on the Overview: icon, value, label, a short line under it, and where a click goes. */
-	private static function tile( $icon, $tone, $label, $value, $sub = '', $url = '' ) {
-		$tag = '' !== $url ? 'a' : 'div';
-		?>
-		<<?php echo esc_html( $tag ); ?> class="wcac-tile2 <?php echo esc_attr( $tone ); ?>"<?php echo '' !== $url ? ' href="' . esc_url( $url ) . '"' : ''; ?>>
-			<span class="wcac-tile2-icon" aria-hidden="true"><?php WCAC_Icons::render( $icon ); ?></span>
-			<span class="wcac-tile2-body">
-				<span class="wcac-tile2-label"><?php echo esc_html( $label ); ?></span>
-				<span class="wcac-tile2-value"><?php echo esc_html( number_format_i18n( (int) $value ) ); ?></span>
-				<?php if ( '' !== $sub ) : ?>
-					<span class="wcac-tile2-sub"><?php echo esc_html( $sub ); ?></span>
-				<?php endif; ?>
-			</span>
-		</<?php echo esc_html( $tag ); ?>>
 		<?php
 	}
 
@@ -340,6 +420,27 @@ class WCAC_Admin_UI {
 
 	private static function card_close() {
 		echo '</div></section>';
+	}
+
+	/** A card that stays closed until wanted. The right side says whether it is set up. */
+	private static function fold_open( $title, $desc, $icon, $state, $is_set = false, $open = false ) {
+		?>
+		<details class="wcac-card wcac-fold" <?php echo $open ? 'open' : ''; ?>>
+			<summary class="wcac-card-head">
+				<div class="wcac-card-headtext">
+					<h2 class="wcac-card-title"><?php WCAC_Icons::render( $icon ); ?><?php echo esc_html( $title ); ?></h2>
+					<p class="wcac-card-desc"><?php echo esc_html( $desc ); ?></p>
+				</div>
+				<?php if ( '' !== $state ) : ?>
+					<span class="wcac-more-state<?php echo $is_set ? ' is-set' : ''; ?>"><?php echo esc_html( $state ); ?></span>
+				<?php endif; ?>
+			</summary>
+			<div class="wcac-card-body">
+		<?php
+	}
+
+	private static function fold_close() {
+		echo '</div></details>';
 	}
 
 	/** A switch (checkbox) with its label and explanation. */
@@ -449,35 +550,6 @@ class WCAC_Admin_UI {
 		return $routes;
 	}
 
-	/**
-	 * Warns that other AI connectors on the site skip these permissions. On the AI access tab it is one
-	 * line that opens up; on Settings it is always open.
-	 */
-	private static function bypass_notice( $open = false ) {
-		$routes = self::bypass_routes();
-		if ( empty( $routes ) ) {
-			return;
-		}
-		$names = implode( ', ', array_map( static function ( $route ) { return $route[0]; }, $routes ) );
-		?>
-		<details class="wcac-notice is-warning wcac-compact" <?php echo $open ? 'open' : ''; ?>>
-			<summary>
-				<?php WCAC_Icons::render( 'warning' ); ?>
-				<span><strong><?php esc_html_e( 'Other AI connectors are switched on and are not controlled here:', 'windcodex-ai-agent-control' ); ?></strong> <?php echo esc_html( $names ); ?></span>
-				<span class="wcac-compact-more"><?php esc_html_e( 'Details', 'windcodex-ai-agent-control' ); ?></span>
-			</summary>
-			<div class="wcac-compact-body">
-				<ul>
-					<?php foreach ( $routes as $route ) : ?>
-						<li><a href="<?php echo esc_url( $route[1] ); ?>"><?php echo esc_html( $route[0] ); ?></a></li>
-					<?php endforeach; ?>
-				</ul>
-				<?php esc_html_e( 'An AI app connected through one of them is not limited by the permissions here. Turn off their connectors, or deactivate them, if everything should go through AI Agent Control.', 'windcodex-ai-agent-control' ); ?>
-			</div>
-		</details>
-		<?php
-	}
-
 	/** "Oct 12, 2026 4:45 am" in the site's time zone, from a UTC date. */
 	private static function local_time( $gmt ) {
 		return $gmt ? get_date_from_gmt( $gmt, 'M j, Y g:i a' ) : '';
@@ -493,230 +565,87 @@ class WCAC_Admin_UI {
 		return count( array_intersect_key( WCAC_Permissions::get_levels(), $known ) );
 	}
 
-	/* ---------- Overview ---------- */
-
-	private static function overview_tab() {
-		$connections = WCAC_OAuth::active_connection_count();
-		$tools       = WCAC_Registry::get_tools();
-		$daily   = WCAC_Activity::daily( 14 );
-		$feed    = WCAC_Activity::recent( 8 );
-		$week    = 0;
-		foreach ( array_slice( $daily, -7 ) as $day ) {
-			$week += $day['c'];
-		}
-		$total14 = 0;
-		$max     = 1;
-		foreach ( $daily as $day ) {
-			$total14 += $day['c'];
-			$max      = max( $max, $day['c'] );
-		}
-
-		$unrated = 0;
-		foreach ( $tools as $t ) {
-			if ( WCAC_Tiers::SOURCE_UNRATED === $t['source'] ) {
-				$unrated++;
-			}
-		}
-		$unlocked = WCAC_Permissions::is_destructive_unlocked();
-		$routes   = self::bypass_routes();
-		$rated    = 0 === $unrated || ! empty( WCAC_Tiers::get_overrides() );
-
-		$steps = array(
-			array(
-				'done'  => self::granted_count() > 0,
-				'title' => __( 'Choose what AI apps may use', 'windcodex-ai-agent-control' ),
-				'text'  => __( 'Access starts as View only. Pick a profile or grant tools on the Permissions page.', 'windcodex-ai-agent-control' ),
-				'url'   => self::access_url( 'permissions' ),
-			),
-			array(
-				'done'  => $connections > 0,
-				'title' => __( 'Connect an AI app', 'windcodex-ai-agent-control' ),
-				'text'  => __( 'Copy the connector address into your AI app, then approve the sign-in here.', 'windcodex-ai-agent-control' ),
-				'url'   => self::access_url( 'connection' ),
-			),
-			array(
-				'done'  => ! empty( $feed ),
-				'title' => __( 'Watch the first call', 'windcodex-ai-agent-control' ),
-				'text'  => __( 'Ask the AI app to list some posts, then check the Activity tab.', 'windcodex-ai-agent-control' ),
-				'url'   => WCAC_Admin::url( array( 'tab' => 'activity' ) ),
-			),
-			array(
-				'done'  => $rated,
-				'title' => __( 'Review the risk ratings', 'windcodex-ai-agent-control' ),
-				'text'  => $unrated
-					/* translators: %d: number of tools without a rating */
-					? sprintf( _n( '%d tool has no rating yet.', '%d tools have no rating yet.', $unrated, 'windcodex-ai-agent-control' ), $unrated )
-					: __( 'Every tool has a rating.', 'windcodex-ai-agent-control' ),
-				'url'   => WCAC_Admin::url( array( 'tab' => 'tools' ) ),
-			),
-		);
-		$done_count = 0;
-		foreach ( $steps as $step ) {
-			if ( $step['done'] ) {
-				$done_count++;
-			}
-		}
-		$percent = (int) round( $done_count / count( $steps ) * 100 );
-
-		$attention = array();
-		if ( $unlocked ) {
-			$attention[] = array( 'warn', __( 'Destructive tools are unlocked', 'windcodex-ai-agent-control' ), __( 'With the destructive switch on, AI apps can delete and overwrite.', 'windcodex-ai-agent-control' ), WCAC_Admin::url( array( 'tab' => 'settings' ) ) );
-		}
-		if ( $unrated > 0 ) {
-			/* translators: %d: number of tools without a rating */
-			$attention[] = array( 'warn', sprintf( _n( '%d tool has no risk rating', '%d tools have no risk rating', $unrated, 'windcodex-ai-agent-control' ), $unrated ), __( 'Nobody has said whether they only read, change or delete things, so they are treated as Write. Open the Tools tab to set a rating.', 'windcodex-ai-agent-control' ), WCAC_Admin::url( array( 'tab' => 'tools' ) ) );
-		}
-		if ( ! empty( $routes ) ) {
-			$names = wp_list_pluck( $routes, 0 );
-			/* translators: %s: list of plugin names */
-			$attention[] = array( 'warn', __( 'Some AI connections skip these permissions', 'windcodex-ai-agent-control' ), sprintf( __( '%s has its own connector, and apps connected through it are not limited by AI Agent Control. Turn those connectors off if everything should go through here.', 'windcodex-ai-agent-control' ), implode( ', ', $names ) ), WCAC_Admin::url( array( 'tab' => 'settings' ) ) );
-		}
-
-		self::hero( __( 'Overview', 'windcodex-ai-agent-control' ), __( 'See what is connected, what needs your attention and what AI apps have just done.', 'windcodex-ai-agent-control' ) );
-		?>
-		<?php if ( empty( $attention ) ) : ?>
-			<div class="wcac-notice is-success"><?php WCAC_Icons::render( 'yes-alt' ); ?><div><?php esc_html_e( 'All clear. Nothing needs your attention.', 'windcodex-ai-agent-control' ); ?></div></div>
-		<?php else : ?>
-			<?php self::card_open( __( 'Needs attention', 'windcodex-ai-agent-control' ), '', 'flag', 'wcac-attncard', (string) count( $attention ) ); ?>
-				<ul class="wcac-attn">
-							<?php foreach ( $attention as $item ) : ?>
-								<li>
-									<span class="wcac-dot is-<?php echo esc_attr( $item[0] ); ?>"></span>
-									<div>
-										<a class="wcac-attn-title" href="<?php echo esc_url( $item[3] ); ?>"><?php echo esc_html( $item[1] ); ?></a>
-										<div class="wcac-attn-text"><?php echo esc_html( $item[2] ); ?></div>
-									</div>
-								</li>
-							<?php endforeach; ?>
-						</ul>
-			<?php self::card_close(); ?>
-		<?php endif; ?>
-
-<?php
-		$g7       = WCAC_Activity::group_counts( 7 );
-		$prev     = 0;
-		foreach ( array_slice( $daily, 0, 7 ) as $day ) {
-			$prev += $day['c'];
-		}
-		if ( 0 === $prev ) {
-			$trend = $week > 0 ? __( 'None last week', 'windcodex-ai-agent-control' ) : __( 'No calls yet', 'windcodex-ai-agent-control' );
-		} elseif ( $week === $prev ) {
-			$trend = __( 'Same as last week', 'windcodex-ai-agent-control' );
-		} elseif ( $week > $prev ) {
-			/* translators: %d: number of calls */
-			$trend = sprintf( _n( '%d more than last week', '%d more than last week', $week - $prev, 'windcodex-ai-agent-control' ), $week - $prev );
-		} else {
-			/* translators: %d: number of calls */
-			$trend = sprintf( _n( '%d fewer than last week', '%d fewer than last week', $prev - $week, 'windcodex-ai-agent-control' ), $prev - $week );
-		}
-		$act = static function ( $show ) {
-			return WCAC_Admin::url( array( 'tab' => 'activity', 'show' => $show ) );
-		};
-		?>
-		<div class="wcac-stats wcac-tiles2">
-			<?php
-			self::tile( 'chart-line', 'is-accent', __( 'Calls, last 7 days', 'windcodex-ai-agent-control' ), $week, $trend, $act( 'all' ) );
-			self::tile( 'edit', $g7['changed'] ? 'is-warn' : 'is-idle', __( 'Changes made', 'windcodex-ai-agent-control' ), $g7['changed'], __( 'Write tools that ran', 'windcodex-ai-agent-control' ), $act( 'changed' ) );
-			self::tile( 'lock', $g7['blocked'] ? 'is-bad' : 'is-idle', __( 'Blocked', 'windcodex-ai-agent-control' ), $g7['blocked'], __( 'Refused by your rules', 'windcodex-ai-agent-control' ), $act( 'blocked' ) );
-			/* translators: %d: number of plugins */
-			self::tile( 'admin-tools', 'is-idle', __( 'Tools under control', 'windcodex-ai-agent-control' ), count( $tools ), sprintf( /* translators: %d: number of plugins */ _n( 'From %d plugin', 'From %d plugins', count( array_unique( wp_list_pluck( $tools, 'provider' ) ) ), 'windcodex-ai-agent-control' ), count( array_unique( wp_list_pluck( $tools, 'provider' ) ) ) ), WCAC_Admin::url( array( 'tab' => 'tools' ) ) );
-			?>
-		</div>
-
-		<div class="wcac-grid-2">
-			<div class="wcac-stack">
-				<?php
-				/* translators: %d: number of calls in 14 days */
-				self::card_open( __( 'Calls per day', 'windcodex-ai-agent-control' ), '', 'chart-bar', '', sprintf( _n( '%d call in 14 days', '%d calls in 14 days', $total14, 'windcodex-ai-agent-control' ), $total14 ) );
-				?>
-					<div class="wcac-bars" role="img" aria-label="<?php esc_attr_e( 'Calls per day over the last 14 days', 'windcodex-ai-agent-control' ); ?>">
-						<?php foreach ( $daily as $day ) : ?>
-							<?php $h = $day['c'] > 0 ? max( 4, (int) round( $day['c'] / $max * 100 ) ) : 3; ?>
-							<div class="wcac-bar <?php echo 0 === $day['c'] ? 'is-empty' : ''; ?>" title="<?php echo esc_attr( $day['date'] . ': ' . $day['c'] ); ?>"><i style="height:<?php echo (int) $h; ?>%"></i></div>
-						<?php endforeach; ?>
-					</div>
-					<div class="wcac-bars-axis"><span><?php echo esc_html( $daily[0]['date'] ); ?></span><span><?php echo esc_html( $daily[ count( $daily ) - 1 ]['date'] ); ?></span></div>
-				<?php self::card_close(); ?>
-
-				<?php self::card_open( __( 'Live feed', 'windcodex-ai-agent-control' ), '', 'media-text', '', '' ); ?>
-					<?php if ( empty( $feed ) ) : ?>
-						<p class="wcac-help" style="margin:0;"><?php esc_html_e( 'No calls yet. They show up here the moment an AI app uses a tool.', 'windcodex-ai-agent-control' ); ?></p>
-					<?php else : ?>
-						<ul class="wcac-feed wcac-feed2">
-							<?php foreach ( $feed as $row ) : ?>
-								<?php $view = self::activity_view( $row ); ?>
-								<li>
-									<span class="wcac-feed-time" title="<?php echo esc_attr( self::local_time( $row->created_at ) ); ?>"><?php echo esc_html( get_date_from_gmt( $row->created_at, 'H:i' ) ); ?></span>
-									<span class="wcac-feed-main"><span><?php echo esc_html( '' !== $row->app ? $row->app : __( 'AI app', 'windcodex-ai-agent-control' ) ); ?> ›</span> <?php echo esc_html( $row->ability ); ?></span>
-									<span class="wcac-alog-pill is-<?php echo esc_attr( $view[0] ); ?>"><?php echo esc_html( $view[2] ); ?></span>
-								</li>
-							<?php endforeach; ?>
-						</ul>
-						<p style="margin:14px 0 0;"><a href="<?php echo esc_url( WCAC_Admin::url( array( 'tab' => 'activity' ) ) ); ?>"><?php esc_html_e( 'View all activity', 'windcodex-ai-agent-control' ); ?> &rarr;</a></p>
-					<?php endif; ?>
-				<?php self::card_close(); ?>
-
-				
-			</div>
-
-			<div class="wcac-stack">
-				<?php self::card_open( __( 'Connected apps', 'windcodex-ai-agent-control' ), '', 'networking' ); ?>
-					<?php self::connected_apps_list(); ?>
-					<p style="margin:14px 0 0;"><a href="<?php echo esc_url( self::access_url( 'connection' ) ); ?>"><?php esc_html_e( 'Manage connections', 'windcodex-ai-agent-control' ); ?> &rarr;</a></p>
-				<?php self::card_close(); ?>
-
-				<?php if ( $done_count < count( $steps ) ) : ?>
-				<?php self::card_open( __( 'Getting started', 'windcodex-ai-agent-control' ), '', 'yes-alt', '', $done_count . '/' . count( $steps ) ); ?>
-					<div class="wcac-progress"><i style="width:<?php echo (int) $percent; ?>%"></i></div>
-					<ol class="wcac-steps">
-						<?php foreach ( $steps as $i => $step ) : ?>
-							<li class="wcac-step <?php echo $step['done'] ? 'is-done' : ''; ?>">
-								<span class="wcac-step-mark"><?php if ( $step['done'] ) { WCAC_Icons::render( 'yes' ); } else { echo (int) ( $i + 1 ); } ?></span>
-								<div>
-									<a class="wcac-step-title" href="<?php echo esc_url( $step['url'] ); ?>"><?php echo esc_html( $step['title'] ); ?></a>
-									<div class="wcac-step-text"><?php echo esc_html( $step['text'] ); ?></div>
-								</div>
-							</li>
-						<?php endforeach; ?>
-					</ol>
-				<?php self::card_close(); ?>
-				<?php endif; ?>
-			</div>
-		</div>
-		<?php
-	}
-
 	/* ---------- AI access ---------- */
 
-	private static function access_tab() {
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation.
-		$section = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( $_GET['section'] ) ) : 'permissions';
-		$section = in_array( $section, array( 'permissions', 'connection', 'settings' ), true ) ? $section : 'permissions';
-		$items   = array(
-			'permissions' => array( __( 'Permissions', 'windcodex-ai-agent-control' ), 'shield' ),
-			'connection'  => array( __( 'Connection', 'windcodex-ai-agent-control' ), 'admin-links' ),
-			'settings'    => array( __( 'Settings', 'windcodex-ai-agent-control' ), 'admin-generic' ),
-		);
+	/** What the owner should look at. Nothing is shown when there is nothing to do. */
+	private static function attention_items() {
+		$unrated = 0;
+		foreach ( WCAC_Registry::get_tools() as $t ) {
+			if ( WCAC_Tiers::SOURCE_UNRATED === $t['source'] ) {
+				++$unrated;
+			}
+		}
+		$to = static function ( $section ) {
+			return WCAC_Admin::url( array( 'tab' => 'settings', 'section' => $section ) );
+		};
 
-		self::bypass_notice();
+		$items = array();
+		if ( WCAC_Permissions::is_destructive_unlocked() ) {
+			$both    = WCAC_Permissions::settings()->allow_destructive;
+			$items[] = array( $both ? __( 'Destructive tools are unlocked', 'windcodex-ai-agent-control' ) : __( 'The site delete switch is on', 'windcodex-ai-agent-control' ), $both ? __( 'With both switches on, AI apps can delete and overwrite.', 'windcodex-ai-agent-control' ) : __( 'Deletes stay locked until the second switch is on too.', 'windcodex-ai-agent-control' ), self::access_url( 'safety' ) );
+		}
+		if ( $unrated ) {
+			/* translators: %d: number of tools without a rating */
+			$items[] = array( sprintf( _n( '%d tool has no risk rating', '%d tools have no risk rating', $unrated, 'windcodex-ai-agent-control' ), $unrated ), __( 'They are treated as Write until you set a rating.', 'windcodex-ai-agent-control' ), $to( 'tools' ) );
+		}
+		$routes = self::bypass_routes();
+		if ( $routes ) {
+			/* translators: %s: list of plugin names */
+			$items[] = array( __( 'Some AI connections skip these permissions', 'windcodex-ai-agent-control' ), sprintf( __( '%s has its own connector, and apps connected through it are not limited by AI Agent Control.', 'windcodex-ai-agent-control' ), implode( ', ', wp_list_pluck( $routes, 0 ) ) ), $to( 'advanced' ) );
+		}
+		return array_map(
+			static function ( $item ) {
+				return array( 'warn', $item[0], $item[1], $item[2] );
+			},
+			$items
+		);
+	}
+
+	/**
+	 * The "Needs attention" card: every warning in full, each with a line of detail and the link that fixes it.
+	 * Nothing is drawn when there is nothing to say.
+	 *
+	 * @param array[] $items Each: tone (warn, bad or info), title, explanation, link.
+	 */
+	private static function attention_card( $items ) {
+		if ( empty( $items ) ) {
+			return;
+		}
+		self::card_open( __( 'Needs attention', 'windcodex-ai-agent-control' ), '', 'flag', 'is-flush wcac-attncard', (string) count( $items ) );
+		?>
+		<ul class="wcac-attnlist">
+			<?php foreach ( $items as $item ) : ?>
+				<li>
+					<span class="wcac-dot is-<?php echo esc_attr( $item[0] ); ?>" aria-hidden="true"></span>
+					<div class="wcac-attnmain">
+						<strong><?php echo esc_html( $item[1] ); ?></strong>
+						<span><?php echo esc_html( $item[2] ); ?></span>
+					</div>
+					<a href="<?php echo esc_url( $item[3] ); ?>"><?php esc_html_e( 'Review', 'windcodex-ai-agent-control' ); ?> &rarr;</a>
+				</li>
+			<?php endforeach; ?>
+		</ul>
+		<?php
+		self::card_close();
+	}
+
+	private static function access_tab() {
+		$section = self::current_section( 'access' );
+
 		self::access_header();
 		?>
 		<div class="wcac-split">
-			<nav class="wcac-sidenav" aria-label="<?php esc_attr_e( 'AI access sections', 'windcodex-ai-agent-control' ); ?>">
-				<?php foreach ( $items as $key => $info ) : ?>
-					<a class="<?php echo $key === $section ? 'is-active' : ''; ?>" href="<?php echo esc_url( self::access_url( $key ) ); ?>">
-						<?php WCAC_Icons::render( $info[1] ); ?><?php echo esc_html( $info[0] ); ?>
-					</a>
-				<?php endforeach; ?>
-			</nav>
+			<?php self::side_nav( 'access', $section, __( 'AI Agent sections', 'windcodex-ai-agent-control' ) ); ?>
 			<div>
 				<?php
-				if ( 'connection' === $section ) {
-					self::connection_section();
-				} elseif ( 'settings' === $section ) {
-					self::access_settings_section();
-				} else {
+				if ( 'permissions' === $section ) {
 					self::permissions_section();
+				} elseif ( 'safety' === $section ) {
+					self::access_settings_section();
+				} elseif ( 'manage' === $section ) {
+					self::manage_section();
+				} else {
+					self::connection_section();
 				}
 				?>
 			</div>
@@ -752,18 +681,18 @@ class WCAC_Admin_UI {
 		$deletes  = $settings->allow_destructive && WCAC_Permissions::is_destructive_unlocked();
 
 		if ( WCAC_Killswitch::is_paused() ) {
-			$hint   = __( 'AI access is stopped, so every call is refused until you resume.', 'windcodex-ai-agent-control' );
-			$action = array( WCAC_Admin::url( array( 'tab' => 'settings' ) ), __( 'Open Settings', 'windcodex-ai-agent-control' ), false );
+			$hint   = __( 'The agent is stopped, so every call is refused until you resume.', 'windcodex-ai-agent-control' );
+			$action = array( self::access_url( 'manage' ), __( 'Open Manage', 'windcodex-ai-agent-control' ), false );
 		} elseif ( $expired ) {
 			$hint   = __( 'Access has ended, so every call is refused. Extend it to let AI apps work again.', 'windcodex-ai-agent-control' );
-			$action = array( self::access_url( 'settings' ), __( 'Extend access', 'windcodex-ai-agent-control' ), true );
+			$action = array( self::access_url( 'safety' ), __( 'Extend access', 'windcodex-ai-agent-control' ), true );
 		} elseif ( $count > 0 ) {
 			/* translators: %d: number of apps */
 			$hint   = sprintf( _n( '%d app is signed in and can use the tools you granted.', '%d apps are signed in and can use the tools you granted.', $count, 'windcodex-ai-agent-control' ), $count );
-			$action = array( self::access_url( 'connection' ), __( 'Test connection', 'windcodex-ai-agent-control' ), false );
+			$action = null;
 		} else {
 			$hint   = __( 'Add the connector address to your AI app, and approve the sign-in here.', 'windcodex-ai-agent-control' );
-			$action = array( self::access_url( 'connection' ), __( 'Connect an app', 'windcodex-ai-agent-control' ), true );
+			$action = null;
 		}
 
 		$facts   = array();
@@ -781,18 +710,21 @@ class WCAC_Admin_UI {
 			$last ? '' : 'is-muted',
 			$last ? self::local_time( $last ) : '',
 		);
+		$warnings = self::attention_items();
 		?>
 		<section class="wcac-agenthead is-v2">
 			<div class="wcac-ah-top">
 				<span class="wcac-ah-avatar <?php echo esc_attr( $state[0] ); ?>" aria-hidden="true"><?php WCAC_Icons::render( 'robot' ); ?></span>
 				<div class="wcac-ah-id">
 					<div class="wcac-ah-title">
-						<h2><?php esc_html_e( 'AI access', 'windcodex-ai-agent-control' ); ?></h2>
+						<h2><?php esc_html_e( 'AI Agent', 'windcodex-ai-agent-control' ); ?></h2>
 						<span class="wcac-ah-pill <?php echo esc_attr( $state[0] ); ?>"><span class="wcac-dot <?php echo esc_attr( $state[0] ); ?>"></span><?php echo esc_html( $state[1] ); ?></span>
 					</div>
 					<p class="wcac-ah-hint"><?php echo esc_html( $hint ); ?></p>
 				</div>
-				<a class="button <?php echo $action[2] ? 'button-primary' : ''; ?> wcac-ah-action" href="<?php echo esc_url( $action[0] ); ?>"><?php echo esc_html( $action[1] ); ?></a>
+				<?php if ( $action ) : ?>
+					<a class="button <?php echo $action[2] ? 'button-primary' : ''; ?> wcac-ah-action" href="<?php echo esc_url( $action[0] ); ?>"><?php echo esc_html( $action[1] ); ?></a>
+				<?php endif; ?>
 			</div>
 			<dl class="wcac-ah-facts">
 				<?php foreach ( $facts as $f ) : ?>
@@ -804,6 +736,7 @@ class WCAC_Admin_UI {
 			</dl>
 		</section>
 		<?php
+		self::attention_card( $warnings );
 	}
 
 	private static function permissions_section() {
@@ -860,13 +793,8 @@ class WCAC_Admin_UI {
 				<?php if ( $has_destructive && $locked ) : ?>
 					<p class="wcac-perm-lockline"><?php WCAC_Icons::render( 'lock' ); ?><span>
 						<?php esc_html_e( 'Destructive tools stay locked even if you grant them here.', 'windcodex-ai-agent-control' ); ?>
-						<?php if ( ! $settings->allow_destructive ) : ?>
-							<a href="<?php echo esc_url( self::access_url( 'settings' ) ); ?>"><?php esc_html_e( 'Turn on the destructive switch', 'windcodex-ai-agent-control' ); ?></a>
-						<?php endif; ?>
-						<?php if ( ! WCAC_Permissions::is_destructive_unlocked() ) : ?>
-							<?php echo ! $settings->allow_destructive ? esc_html__( 'and', 'windcodex-ai-agent-control' ) : ''; ?> <a href="<?php echo esc_url( WCAC_Admin::url( array( 'tab' => 'settings' ) ) ); ?>"><?php esc_html_e( 'allow them on the site', 'windcodex-ai-agent-control' ); ?></a>
-						<?php endif; ?>
-						<?php esc_html_e( 'to unlock them.', 'windcodex-ai-agent-control' ); ?>
+							<a href="<?php echo esc_url( self::access_url( 'safety' ) ); ?>"><?php esc_html_e( 'Turn on both delete switches under Safety', 'windcodex-ai-agent-control' ); ?></a>
+							<?php esc_html_e( 'to unlock them.', 'windcodex-ai-agent-control' ); ?>
 					</span></p>
 				<?php endif; ?>
 
@@ -920,14 +848,13 @@ class WCAC_Admin_UI {
 								data-name="<?php echo esc_attr( strtolower( $tool['label'] . ' ' . $tool['name'] . ' ' . $tool['description'] ) ); ?>"
 								data-risk="<?php echo esc_attr( $tool['tier'] ); ?>" data-max="<?php echo esc_attr( $max ); ?>">
 								<div>
-									<div class="wcac-perm-title"><?php echo esc_html( $tool['label'] ); ?></div>
-									<?php if ( '' !== $tool['description'] ) : ?>
-										<div class="wcac-perm-desc"><?php echo esc_html( $tool['description'] ); ?></div>
-									<?php endif; ?>
-									<code class="wcac-perm-id"><?php echo esc_html( $tool['name'] ); ?></code>
-								</div>
-								<div>
-									<span class="wcac-risk is-<?php echo esc_attr( $tool['tier'] ); ?>"><?php echo esc_html( self::risk_label( $tool['tier'] ) ); ?></span>
+									<div class="wcac-perm-title" title="<?php echo esc_attr( $tool['name'] ); ?>"><?php echo esc_html( $tool['label'] ); ?></div>
+										<?php if ( '' !== $tool['description'] ) : ?>
+										<div class="wcac-perm-desc" title="<?php echo esc_attr( $tool['description'] ); ?>"><?php echo esc_html( $tool['description'] ); ?></div>
+										<?php endif; ?>
+									</div>
+									<div>
+										<span class="wcac-risk is-<?php echo esc_attr( $tool['tier'] ); ?>"><?php echo esc_html( self::risk_label( $tool['tier'] ) ); ?></span>
 									<?php if ( 'destructive' === $tool['tier'] && $locked ) : ?>
 										<span class="wcac-lock" title="<?php esc_attr_e( 'Locked until destructive tools are allowed on the site and the destructive switch is on.', 'windcodex-ai-agent-control' ); ?>"><?php WCAC_Icons::render( 'lock' ); ?><?php esc_html_e( 'Locked', 'windcodex-ai-agent-control' ); ?></span>
 									<?php endif; ?>
@@ -1000,28 +927,24 @@ class WCAC_Admin_UI {
 		$secret   = WCAC_Admin::take_secret();
 		$count    = WCAC_OAuth::active_connection_count();
 
+		$token = WCAC_Admin::take_token();
+
+		self::connect_warnings();
+		if ( $count ) {
+			self::connected_apps_card( $count );
+		}
 		self::connect_guide();
-
-		self::card_open( __( 'Connected apps', 'windcodex-ai-agent-control' ), __( 'AI apps currently signed in. Disconnect them all if something looks wrong.', 'windcodex-ai-agent-control' ), 'networking' );
-		self::connected_apps_list();
 		?>
-		<div class="wcac-actions">
-			<span class="wcac-status"><span class="wcac-dot <?php echo $count ? 'is-ok' : ''; ?>"></span>
-				<?php
-				/* translators: %d: number of active connections */
-				echo esc_html( sprintf( _n( '%d active connection', '%d active connections', $count, 'windcodex-ai-agent-control' ), $count ) );
-				?>
-			</span>
-			<span style="flex:1;"></span>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-confirm="<?php echo esc_attr__( 'Disconnect every connected app?', 'windcodex-ai-agent-control' ); ?>">
-				<input type="hidden" name="action" value="wcac_disconnect_all">
-				<?php wp_nonce_field( 'wcac_disconnect_all' ); ?>
-				<button type="submit" class="button wcac-btn-danger"><?php esc_html_e( 'Disconnect all', 'windcodex-ai-agent-control' ); ?></button>
-			</form>
-		</div>
+		<div class="wcac-grid2">
+		<?php self::card_open( __( 'What happens when you approve', 'windcodex-ai-agent-control' ), '', 'yes-alt' ); ?>
+		<ul style="margin:0;padding-left:18px;line-height:1.8;list-style:disc;">
+			<li><?php esc_html_e( 'The first app you approve starts with the profile you pick. View only is pre-selected.', 'windcodex-ai-agent-control' ); ?></li>
+			<li><?php esc_html_e( 'An app that only registered has no access at all until you press Authorize.', 'windcodex-ai-agent-control' ); ?></li>
+			<li><?php esc_html_e( 'Deletes stay locked until you turn on both delete switches under Safety.', 'windcodex-ai-agent-control' ); ?></li>
+		</ul>
+		<?php self::card_close(); ?>
 		<?php
-		self::card_close();
-
+		self::test_card();
 		self::card_open( __( 'Client ID and secret', 'windcodex-ai-agent-control' ), __( 'Only for an app that asks for them in its advanced settings. Most apps need just the address above.', 'windcodex-ai-agent-control' ), 'admin-network' );
 		if ( '' !== $settings->client_id ) :
 			?>
@@ -1050,8 +973,31 @@ class WCAC_Admin_UI {
 		<?php
 		self::card_close();
 
-		self::test_card();
-		self::token_card();
+		self::token_card( $token );
+		echo '</div>';
+	}
+
+	/** Who is signed in, and the button that cuts everyone off. */
+	private static function connected_apps_card( $count ) {
+		self::card_open( __( 'Connected apps', 'windcodex-ai-agent-control' ), __( 'AI apps currently signed in. Disconnect them all if something looks wrong.', 'windcodex-ai-agent-control' ), 'networking' );
+		self::connected_apps_list();
+		?>
+		<div class="wcac-actions">
+			<span class="wcac-status"><span class="wcac-dot <?php echo $count ? 'is-ok' : ''; ?>"></span>
+				<?php
+				/* translators: %d: number of active connections */
+				echo esc_html( sprintf( _n( '%d active connection', '%d active connections', $count, 'windcodex-ai-agent-control' ), $count ) );
+				?>
+			</span>
+			<span style="flex:1;"></span>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-confirm="<?php echo esc_attr__( 'Disconnect every connected app?', 'windcodex-ai-agent-control' ); ?>">
+				<input type="hidden" name="action" value="wcac_disconnect_all">
+				<?php wp_nonce_field( 'wcac_disconnect_all' ); ?>
+				<button type="submit" class="button wcac-btn-danger"><?php esc_html_e( 'Disconnect all', 'windcodex-ai-agent-control' ); ?></button>
+			</form>
+		</div>
+		<?php
+		self::card_close();
 	}
 
 	/**
@@ -1064,7 +1010,7 @@ class WCAC_Admin_UI {
 		$rows = array();
 
 		$rows[] = WCAC_Killswitch::is_paused()
-			? array( 'bad', __( 'AI access is stopped (kill switch). Every call is refused until you resume.', 'windcodex-ai-agent-control' ) )
+			? array( 'bad', __( 'The agent is stopped (kill switch). Every call is refused until you resume.', 'windcodex-ai-agent-control' ) )
 			: array( 'ok', __( 'The kill switch is off.', 'windcodex-ai-agent-control' ) );
 
 		$rows[] = 0 === strpos( home_url(), 'https://' )
@@ -1122,8 +1068,7 @@ class WCAC_Admin_UI {
 	}
 
 	/** Access token for apps that cannot sign in. Shown once, stored only as a hash. */
-	private static function token_card() {
-		$token = WCAC_Admin::take_token();
+	private static function token_card( $token ) {
 		self::card_open( __( 'Access token', 'windcodex-ai-agent-control' ), __( 'For apps that cannot sign in, such as command-line tools. The app sends it as a Bearer token to the address above. It follows the same permissions as a signed-in app.', 'windcodex-ai-agent-control' ), 'admin-network' );
 		?>
 		<?php if ( $token ) : ?>
@@ -1149,7 +1094,7 @@ class WCAC_Admin_UI {
 			</select>
 			<button type="submit" class="button"><?php esc_html_e( 'Create access token', 'windcodex-ai-agent-control' ); ?></button>
 		</form>
-		<p class="wcac-help"><?php esc_html_e( 'To cut a token off, choose Disconnect all above. Every token and signed-in app stops working at once.', 'windcodex-ai-agent-control' ); ?></p>
+		<p class="wcac-help"><?php esc_html_e( 'To cut a token off, choose Disconnect all under Connected apps, at the top. Every token and signed-in app stops working at once.', 'windcodex-ai-agent-control' ); ?></p>
 		<?php
 		self::card_close();
 	}
@@ -1169,16 +1114,21 @@ class WCAC_Admin_UI {
 				<div class="wcac-notice is-warning"><?php WCAC_Icons::render( 'clock' ); ?><div><strong><?php esc_html_e( 'AI apps cannot work right now.', 'windcodex-ai-agent-control' ); ?></strong> <?php echo esc_html( $wcac_when['message'] ); ?></div></div>
 			<?php endif; ?>
 
-			<?php self::card_open( __( 'Safety', 'windcodex-ai-agent-control' ), __( 'What AI apps may do beyond the permission table, and when access ends.', 'windcodex-ai-agent-control' ), 'admin-generic' ); ?>
-				<?php self::field_open( __( 'Destructive tools', 'windcodex-ai-agent-control' ), __( 'Deletes, bulk operations and similar', 'windcodex-ai-agent-control' ) ); ?>
+			<?php self::card_open( __( 'Safety', 'windcodex-ai-agent-control' ), __( 'Delete switches and customer details.', 'windcodex-ai-agent-control' ), 'admin-generic' ); ?>
+				<?php self::field_open( __( 'Destructive tools', 'windcodex-ai-agent-control' ), __( 'Deletes, bulk changes and find and replace', 'windcodex-ai-agent-control' ) ); ?>
 					<?php
+					self::switch_field(
+						'unlock',
+						$unlocked,
+						__( 'Allow destructive tools on this site', 'windcodex-ai-agent-control' ),
+						__( 'The first of two switches. Off keeps deletes locked for every app.', 'windcodex-ai-agent-control' ),
+						true
+					);
 					self::switch_field(
 						'allow_destructive',
 						(bool) $settings->allow_destructive,
 						__( 'Allow AI apps to use destructive tools', 'windcodex-ai-agent-control' ),
-						$unlocked
-							? __( 'Destructive tools are unlocked site-wide, so this switch is now active.', 'windcodex-ai-agent-control' )
-							: __( 'Has no effect yet: destructive tools are locked for the whole site. Unlock them under Settings > Safety first.', 'windcodex-ai-agent-control' ),
+						__( 'The second switch. A tool also needs Write access under Permissions.', 'windcodex-ai-agent-control' ),
 						true
 					);
 					?>
@@ -1193,30 +1143,80 @@ class WCAC_Admin_UI {
 					);
 					?>
 				<?php self::field_close(); ?>
-							<?php self::expiry_field( $settings ); ?>
 			<?php self::card_close(); ?>
 
-			<?php self::card_open( __( 'Sign-in', 'windcodex-ai-agent-control' ), __( 'Where an app using the client ID and secret may send you back after you approve it.', 'windcodex-ai-agent-control' ), 'admin-network' ); ?>
-				<?php self::field_open( __( 'Allowed sign-in callbacks', 'windcodex-ai-agent-control' ), __( 'Optional, one address per line', 'windcodex-ai-agent-control' ), 'wcac-redirects' ); ?>
-				<textarea id="wcac-redirects" name="redirect_uris" rows="3" placeholder="https://claude.ai/api/mcp/auth_callback"><?php echo esc_textarea( (string) $settings->redirect_uris ); ?></textarea>
-				<p class="wcac-help"><?php esc_html_e( 'Leave empty to accept any HTTPS address. That is safe, because a sign-in also needs the secret. Fill it in to allow only the addresses your AI app uses. Only HTTPS addresses, or http://localhost, are kept.', 'windcodex-ai-agent-control' ); ?></p>
-			<?php self::field_close(); ?>
-			<?php self::card_close(); ?>
+			<?php
+			$ends    = WCAC_Schedule::expiry_ts( $settings );
+			$ended   = WCAC_Schedule::is_expired( $settings );
+			$ends_in = __( 'No end date', 'windcodex-ai-agent-control' );
+			if ( $ends ) {
+				/* translators: %s: time left, such as "3 days" */
+				$ends_in = $ended ? __( 'Ended', 'windcodex-ai-agent-control' ) : sprintf( __( 'Ends in %s', 'windcodex-ai-agent-control' ), human_time_diff( time(), $ends ) );
+			}
+			// Open when access has ended, so the way to extend it is in view.
+			self::fold_open( __( 'When it can work', 'windcodex-ai-agent-control' ), __( 'Give AI apps access until a date.', 'windcodex-ai-agent-control' ), 'clock', $ends_in, (bool) $ends, $ended );
+			self::expiry_field( $settings );
+			self::fold_close();
+			?>
 
 			<div class="wcac-savebar">
 				<span class="wcac-savebar-note"><?php esc_html_e( 'These settings apply to every AI app.', 'windcodex-ai-agent-control' ); ?></span>
 				<button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', 'windcodex-ai-agent-control' ); ?></button>
 			</div>
 		</form>
+		<?php
+	}
 
-		<div style="height:22px;" id="wcac-reset"></div>
-		<?php self::card_open( __( 'Reset access', 'windcodex-ai-agent-control' ), __( 'Use this to start again. Every app is signed out, and permissions go back to View only. The client ID, secret, access tokens and these settings are cleared. The activity log is kept.', 'windcodex-ai-agent-control' ), 'image-rotate', 'is-danger' ); ?>
-			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-confirm="<?php echo esc_attr__( 'Sign out every app and reset AI access?', 'windcodex-ai-agent-control' ); ?>">
+	/** The things done now and then: stop everything, where a sign-in may return to, and start again. */
+	private static function manage_section() {
+		$settings = WCAC_Permissions::settings();
+		$paused   = WCAC_Killswitch::is_paused();
+
+		self::card_open( __( 'Emergency stop', 'windcodex-ai-agent-control' ), __( 'Disconnects every app and refuses all calls until you resume. Nothing is deleted.', 'windcodex-ai-agent-control' ), 'controls-pause', $paused ? 'is-danger' : '' );
+		if ( $paused ) :
+			?>
+			<button type="submit" form="wcac-resume-form" class="button button-primary"><?php esc_html_e( 'Resume agent', 'windcodex-ai-agent-control' ); ?></button>
+			<span class="wcac-status-text is-bad"><?php esc_html_e( 'The agent is stopped.', 'windcodex-ai-agent-control' ); ?></span>
+		<?php else : ?>
+			<button type="submit" form="wcac-stop-form" class="button wcac-btn-danger"><?php esc_html_e( 'Stop agent now', 'windcodex-ai-agent-control' ); ?></button>
+			<span class="wcac-status-text"><?php esc_html_e( 'Also in the admin bar on every screen.', 'windcodex-ai-agent-control' ); ?></span>
+			<?php
+		endif;
+		self::card_close();
+		?>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-dirty>
+			<input type="hidden" name="action" value="wcac_save_access_settings">
+			<input type="hidden" name="part" value="manage">
+			<?php wp_nonce_field( 'wcac_save_access_settings' ); ?>
+			<?php self::card_open( __( 'Sign-in', 'windcodex-ai-agent-control' ), __( 'Where an app using the client ID and secret may send you back after you approve it.', 'windcodex-ai-agent-control' ), 'admin-network' ); ?>
+				<?php self::field_open( __( 'Allowed sign-in callbacks', 'windcodex-ai-agent-control' ), __( 'Optional, one address per line', 'windcodex-ai-agent-control' ), 'wcac-redirects' ); ?>
+				<textarea id="wcac-redirects" name="redirect_uris" rows="3" placeholder="https://claude.ai/api/mcp/auth_callback"><?php echo esc_textarea( (string) $settings->redirect_uris ); ?></textarea>
+				<p class="wcac-help"><?php esc_html_e( 'Leave empty to accept any HTTPS address. That is safe, because a sign-in also needs the secret. Fill it in to allow only the addresses your AI app uses. Only HTTPS addresses, or http://localhost, are kept.', 'windcodex-ai-agent-control' ); ?></p>
+			<?php self::field_close(); ?>
+			<?php self::card_close(); ?>
+			<div class="wcac-savebar">
+				<span class="wcac-savebar-note"><?php esc_html_e( 'Saves the sign-in callbacks.', 'windcodex-ai-agent-control' ); ?></span>
+				<button type="submit" class="button button-primary"><?php esc_html_e( 'Save changes', 'windcodex-ai-agent-control' ); ?></button>
+			</div>
+		</form>
+
+		<div style="height:6px;"></div>
+		<?php self::card_open( __( 'Reset agent', 'windcodex-ai-agent-control' ), __( 'Use this to start again. Every app is signed out, and permissions go back to View only. The client ID, secret, access tokens and these settings are cleared. The activity log is kept.', 'windcodex-ai-agent-control' ), 'image-rotate', 'is-danger' ); ?>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-confirm="<?php echo esc_attr__( 'Sign out every app and reset the agent?', 'windcodex-ai-agent-control' ); ?>">
 				<input type="hidden" name="action" value="wcac_reset_access">
 				<?php wp_nonce_field( 'wcac_reset_access' ); ?>
-				<button type="submit" class="button wcac-btn-danger"><?php esc_html_e( 'Reset access', 'windcodex-ai-agent-control' ); ?></button>
+				<button type="submit" class="button wcac-btn-danger"><?php esc_html_e( 'Reset agent', 'windcodex-ai-agent-control' ); ?></button>
 			</form>
 		<?php self::card_close(); ?>
+
+				<form id="wcac-stop-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-confirm="<?php echo esc_attr__( 'Stop the agent and disconnect every app?', 'windcodex-ai-agent-control' ); ?>">
+					<input type="hidden" name="action" value="wcac_stop_all">
+					<?php wp_nonce_field( 'wcac_stop_all' ); ?>
+				</form>
+				<form id="wcac-resume-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+					<input type="hidden" name="action" value="wcac_resume_all">
+					<?php wp_nonce_field( 'wcac_resume_all' ); ?>
+				</form>
 		<?php
 	}
 
@@ -1237,8 +1237,10 @@ class WCAC_Admin_UI {
 				<?php endforeach; ?>
 				<option value="custom"><?php esc_html_e( 'A date I choose', 'windcodex-ai-agent-control' ); ?></option>
 			</select>
-			<input type="datetime-local" name="expires_custom" value="<?php echo esc_attr( WCAC_Schedule::local_input_value( $settings ) ); ?>" style="margin-left:8px;">
-			<p class="wcac-help"><?php echo esc_html( sprintf( /* translators: %s: time zone name */ __( 'The date is in your site\'s time zone (%s). It only counts when "A date I choose" is selected.', 'windcodex-ai-agent-control' ), $tz ) ); ?></p>
+			<span data-wcac-expiry-custom>
+				<input type="datetime-local" name="expires_custom" value="<?php echo esc_attr( WCAC_Schedule::local_input_value( $settings ) ); ?>" style="margin-left:8px;">
+				<span class="wcac-help" style="display:block;"><?php echo esc_html( sprintf( /* translators: %s: time zone name */ __( 'The date is in your site\'s time zone (%s).', 'windcodex-ai-agent-control' ), $tz ) ); ?></span>
+			</span>
 		<?php self::field_close(); ?>
 					<?php
 	}
@@ -1254,19 +1256,21 @@ class WCAC_Admin_UI {
 		<?php
 	}
 
+	/** What stops an app from connecting. It sits above everything else on the Connect screen. */
+	private static function connect_warnings() {
+		if ( ! WCAC_OAuth::dcr_enabled() ) :
+			?>
+			<div class="wcac-notice is-warning"><?php WCAC_Icons::render( 'warning' ); ?><div><strong><?php esc_html_e( 'One-address setup is switched off.', 'windcodex-ai-agent-control' ); ?></strong> <?php esc_html_e( 'New apps cannot register themselves, so use the client ID and secret under Other ways to connect, or turn it back on under Settings.', 'windcodex-ai-agent-control' ); ?></div></div>
+		<?php endif; ?>
+		<?php if ( 0 !== strpos( home_url(), 'https://' ) ) : ?>
+			<div class="wcac-notice is-warning"><?php WCAC_Icons::render( 'warning' ); ?><div><strong><?php esc_html_e( 'This site is not served over HTTPS.', 'windcodex-ai-agent-control' ); ?></strong> <?php esc_html_e( 'Claude and ChatGPT only connect to sites that are, so use a staging or live address, or a tunnel.', 'windcodex-ai-agent-control' ); ?></div></div>
+		<?php endif;
+	}
+
 	/** The connector address and the guides for each AI app. */
 	private static function connect_guide() {
 		$url = WCAC_OAuth::mcp_url();
 
-		if ( ! WCAC_OAuth::dcr_enabled() ) :
-			?>
-			<div class="wcac-notice is-warning"><?php WCAC_Icons::render( 'warning' ); ?><div><strong><?php esc_html_e( 'One-address setup is switched off.', 'windcodex-ai-agent-control' ); ?></strong> <?php esc_html_e( 'New apps cannot register themselves, so use the client ID and secret below, or turn it back on under Settings.', 'windcodex-ai-agent-control' ); ?></div></div>
-		<?php endif; ?>
-		<?php if ( 0 !== strpos( home_url(), 'https://' ) ) : ?>
-			<div class="wcac-notice is-warning"><?php WCAC_Icons::render( 'warning' ); ?><div><strong><?php esc_html_e( 'This site is not served over HTTPS.', 'windcodex-ai-agent-control' ); ?></strong> <?php esc_html_e( 'Claude and ChatGPT only connect to sites that are, so use a staging or live address, or a tunnel.', 'windcodex-ai-agent-control' ); ?></div></div>
-		<?php endif; ?>
-
-		<?php
 		self::card_open( __( 'Your connector address', 'windcodex-ai-agent-control' ), __( 'This is the only thing most AI apps need.', 'windcodex-ai-agent-control' ), 'admin-links' );
 		self::copy_box( 'wcac-connect-url', $url, true );
 		self::card_close();
@@ -1323,7 +1327,7 @@ class WCAC_Admin_UI {
 				'icon'  => 'admin-plugins',
 				'steps' => array(
 					__( 'Add a remote (streamable HTTP) MCP server with the address above.', 'windcodex-ai-agent-control' ),
-					__( 'If the app signs in with OAuth and registers itself, you are done. If it asks for a client ID and secret, use the ones under Client ID and secret, below.', 'windcodex-ai-agent-control' ),
+					__( 'If the app signs in with OAuth and registers itself, you are done. If it asks for a client ID and secret, use the ones under Other ways to connect, below.', 'windcodex-ai-agent-control' ),
 				),
 			),
 		);
@@ -1355,17 +1359,8 @@ class WCAC_Admin_UI {
 		</div>
 		<?php
 		self::card_close();
-		echo '<div style="height:16px;"></div>';
-
-		self::card_open( __( 'What happens when you approve', 'windcodex-ai-agent-control' ), '', 'shield' );
 		?>
-		<ul style="margin:0;padding-left:18px;line-height:1.8;">
-			<li><?php esc_html_e( 'The first app you approve starts with the profile you pick. View only is pre-selected.', 'windcodex-ai-agent-control' ); ?></li>
-			<li><?php esc_html_e( 'An app that only registered has no access at all until you press Authorize.', 'windcodex-ai-agent-control' ); ?></li>
-			<li><?php esc_html_e( 'Deletes stay locked until you change that under Settings.', 'windcodex-ai-agent-control' ); ?></li>
-		</ul>
 		<?php
-		self::card_close();
 	}
 
 	/* ---------- Tools ---------- */
@@ -1395,7 +1390,6 @@ class WCAC_Admin_UI {
 		// What is shared, and who can read it.
 		$pages = 0;
 		$notes = 0;
-		$chars = 0;
 		$off   = 0;
 		$views = array();
 		foreach ( $entries as $e ) {
@@ -1406,17 +1400,13 @@ class WCAC_Admin_UI {
 			} else {
 				++$pages;
 			}
-			if ( $view ) {
-				$chars += function_exists( 'mb_strlen' ) ? mb_strlen( $view['text'] ) : strlen( $view['text'] );
-			} else {
+			if ( ! $view ) {
 				++$off;
 			}
 		}
 		$tools   = array( WCAC_Knowledge::CATEGORY . '/list-knowledge', WCAC_Knowledge::CATEGORY . '/search-knowledge', WCAC_Knowledge::CATEGORY . '/get-knowledge' );
 		$readers  = (bool) array_intersect_key( WCAC_Permissions::get_levels(), array_flip( $tools ) );
 		$perm_url = self::access_url( 'permissions' );
-
-		self::hero( __( 'Knowledge', 'windcodex-ai-agent-control' ), __( 'Share pages and notes so an AI app can answer from what your site says, such as your shipping and returns policies, instead of guessing.', 'windcodex-ai-agent-control' ) );
 
 		$facts = array(
 			array(
@@ -1432,16 +1422,6 @@ class WCAC_Admin_UI {
 				'#wcac-k-add',
 			),
 			array(
-				'editor-alignleft',
-				'is-idle',
-				__( 'Text shared', 'windcodex-ai-agent-control' ),
-				/* translators: %s: number of characters */
-				sprintf( __( '%s characters', 'windcodex-ai-agent-control' ), number_format_i18n( $chars ) ),
-				/* translators: %s: number of words */
-				sprintf( __( 'About %s words an AI app can read.', 'windcodex-ai-agent-control' ), number_format_i18n( (int) round( $chars / 6 ) ) ),
-				'#wcac-k-list',
-			),
-			array(
 				'groups',
 				$readers ? 'is-ok' : 'is-warn',
 				__( 'AI apps can read it', 'windcodex-ai-agent-control' ),
@@ -1449,16 +1429,18 @@ class WCAC_Admin_UI {
 				$readers ? __( 'The knowledge tools are granted.', 'windcodex-ai-agent-control' ) : __( 'Grant the three knowledge tools on Permissions.', 'windcodex-ai-agent-control' ),
 				$perm_url,
 			),
-			array(
-				$off ? 'warning' : 'yes-alt',
-				$off ? 'is-bad' : 'is-ok',
+		);
+		if ( $off ) {
+			$facts[] = array(
+				'warning',
+				'is-bad',
 				__( 'Not available', 'windcodex-ai-agent-control' ),
 				/* translators: %d: number of items */
-				$off ? sprintf( _n( '%d item', '%d items', $off, 'windcodex-ai-agent-control' ), $off ) : __( 'None', 'windcodex-ai-agent-control' ),
-				$off ? __( 'Unpublished, password protected or deleted.', 'windcodex-ai-agent-control' ) : __( 'Everything shared can be read.', 'windcodex-ai-agent-control' ),
+				sprintf( _n( '%d item', '%d items', $off, 'windcodex-ai-agent-control' ), $off ),
+				__( 'Unpublished, password protected or deleted.', 'windcodex-ai-agent-control' ),
 				'#wcac-k-list',
-			),
-		);
+			);
+		}
 		?>
 		<div class="wcac-setstatus">
 			<?php foreach ( $facts as $f ) : ?>
@@ -1477,17 +1459,9 @@ class WCAC_Admin_UI {
 			<div class="wcac-notice is-warning"><?php WCAC_Icons::render( 'warning' ); ?><div><strong><?php esc_html_e( 'AI apps cannot read this yet.', 'windcodex-ai-agent-control' ); ?></strong> <?php esc_html_e( 'Open Permissions, find the group "AI Agent Control (site knowledge)" and set its three tools to Read.', 'windcodex-ai-agent-control' ); ?> <a href="<?php echo esc_url( $perm_url ); ?>"><?php esc_html_e( 'Open Permissions', 'windcodex-ai-agent-control' ); ?> &rarr;</a></div></div>
 		<?php endif; ?>
 
+		<?php if ( $entries ) : ?>
 		<span class="wcac-anchor" id="wcac-k-list"></span>
 		<?php self::card_open( __( 'Shared with AI apps', 'windcodex-ai-agent-control' ), __( 'AI apps read these only if you grant the knowledge tools. Nothing else on your site is shared.', 'windcodex-ai-agent-control' ), 'book-alt', 'is-flush', (string) count( $entries ) ); ?>
-		<?php if ( empty( $entries ) ) : ?>
-			<div class="wcac-k-empty">
-				<span class="wcac-tile2-icon" aria-hidden="true"><?php WCAC_Icons::render( 'book-alt' ); ?></span>
-				<div>
-					<strong><?php esc_html_e( 'Nothing is shared yet', 'windcodex-ai-agent-control' ); ?></strong>
-					<p><?php esc_html_e( 'Start with the pages customers ask about most: shipping, returns, opening hours or an FAQ.', 'windcodex-ai-agent-control' ); ?></p>
-				</div>
-			</div>
-		<?php else : ?>
 			<ul class="wcac-k-list">
 				<?php foreach ( $entries as $e ) : ?>
 					<?php
@@ -1525,12 +1499,12 @@ class WCAC_Admin_UI {
 					</li>
 				<?php endforeach; ?>
 			</ul>
-		<?php endif; ?>
 		<?php self::card_close(); ?>
+		<?php endif; ?>
 
 		<span class="wcac-anchor" id="wcac-k-add"></span>
 		<div class="wcac-k-add">
-			<?php self::card_open( __( 'Add a page or post', 'windcodex-ai-agent-control' ), __( 'Published, without a password. An AI app reads the text, never your shortcodes, prices, stock, orders or customers.', 'windcodex-ai-agent-control' ), 'admin-page' ); ?>
+			<?php self::card_open( __( 'Add a page or post', 'windcodex-ai-agent-control' ), __( 'Published, without a password. An AI app reads the text only.', 'windcodex-ai-agent-control' ), 'admin-page' ); ?>
 				<?php $left = array_filter( $choices, static function ( $p ) use ( $used ) { return ! isset( $used[ $p->ID ] ); } ); ?>
 				<?php if ( empty( $left ) ) : ?>
 					<p class="wcac-help" style="margin:0;"><?php esc_html_e( 'Every published page and post is already shared.', 'windcodex-ai-agent-control' ); ?></p>
@@ -1538,18 +1512,19 @@ class WCAC_Admin_UI {
 					<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 						<input type="hidden" name="action" value="wcac_knowledge_add_page">
 						<?php wp_nonce_field( 'wcac_knowledge_add_page' ); ?>
-						<label for="wcac-k-page" class="wcac-k-label"><?php esc_html_e( 'Page or post', 'windcodex-ai-agent-control' ); ?></label>
-						<select id="wcac-k-page" name="post_id" class="wcac-wide">
-							<?php foreach ( $left as $p ) : ?>
-								<option value="<?php echo esc_attr( $p->ID ); ?>"><?php echo esc_html( get_the_title( $p ) . ( 'post' === $p->post_type ? ' (' . __( 'post', 'windcodex-ai-agent-control' ) . ')' : '' ) ); ?></option>
-							<?php endforeach; ?>
-						</select>
-						<p style="margin:12px 0 0;"><button type="submit" class="button button-primary"><?php esc_html_e( 'Share it', 'windcodex-ai-agent-control' ); ?></button></p>
+						<input type="search" class="wcac-wide" data-wcac-pick-search placeholder="<?php esc_attr_e( 'Search pages and posts…', 'windcodex-ai-agent-control' ); ?>" aria-label="<?php esc_attr_e( 'Search pages and posts', 'windcodex-ai-agent-control' ); ?>">
+					<div class="wcac-pick">
+						<?php foreach ( $left as $p ) : ?>
+							<?php $name = get_the_title( $p ) . ( 'post' === $p->post_type ? ' (' . __( 'post', 'windcodex-ai-agent-control' ) . ')' : '' ); ?>
+							<label data-wcac-pick="<?php echo esc_attr( strtolower( $name ) ); ?>"><input type="checkbox" name="post_ids[]" value="<?php echo esc_attr( $p->ID ); ?>"> <span><?php echo esc_html( $name ); ?></span></label>
+						<?php endforeach; ?>
+					</div>
+					<p style="margin:12px 0 0;"><button type="submit" class="button button-primary"><?php esc_html_e( 'Share selected', 'windcodex-ai-agent-control' ); ?></button></p>
 					</form>
 				<?php endif; ?>
 			<?php self::card_close(); ?>
 
-			<?php self::card_open( __( 'Add a note', 'windcodex-ai-agent-control' ), __( 'Something an AI app should know that is not on a page, such as opening hours or how you handle exchanges.', 'windcodex-ai-agent-control' ), 'edit' ); ?>
+			<?php self::card_open( __( 'Add a note', 'windcodex-ai-agent-control' ), __( 'Something an AI app should know that is not on a page.', 'windcodex-ai-agent-control' ), 'edit' ); ?>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 					<input type="hidden" name="action" value="wcac_knowledge_add_note">
 					<?php wp_nonce_field( 'wcac_knowledge_add_note' ); ?>
@@ -1562,15 +1537,8 @@ class WCAC_Admin_UI {
 			<?php self::card_close(); ?>
 		</div>
 
-		<?php self::card_open( __( 'How reading works', 'windcodex-ai-agent-control' ), '', 'info' ); ?>
-		<ul class="wcac-k-how">
-			<li><?php WCAC_Icons::render( 'search' ); ?><span><?php esc_html_e( 'Three read-only tools do the reading: list, search and get. They appear under AI access, Permissions, in the group "AI Agent Control (site knowledge)". The View only profile includes them.', 'windcodex-ai-agent-control' ); ?></span></li>
-			<li><?php WCAC_Icons::render( 'update' ); ?><span><?php esc_html_e( 'A page is read live, so an edit shows at once. It stops being shared if you unpublish it, add a password or delete it.', 'windcodex-ai-agent-control' ); ?></span></li>
-			<li><?php WCAC_Icons::render( 'format-chat' ); ?><span><?php esc_html_e( 'What an app reads goes to the AI app and its provider. Share only what you are happy to have in a chat.', 'windcodex-ai-agent-control' ); ?></span></li>
-			<li><?php WCAC_Icons::render( 'shield' ); ?><span><?php esc_html_e( 'These tools are offered only through AI Agent Control, never through other AI connectors on your site.', 'windcodex-ai-agent-control' ); ?></span></li>
-		</ul>
+		<p class="wcac-help"><?php esc_html_e( 'Pages are read live, and stop being shared if you unpublish, protect or delete them. What an app reads goes to the AI app and its provider, so share only what you are happy to have in a chat.', 'windcodex-ai-agent-control' ); ?></p>
 		<?php
-		self::card_close();
 	}
 
 	private static function tools_tab() {
@@ -1591,7 +1559,9 @@ class WCAC_Admin_UI {
 			}
 		}
 
-		self::hero( __( 'Tools', 'windcodex-ai-agent-control' ), __( 'Every tool your plugins offer to AI, rated by risk. Read tools need read access, Write tools need write access, and Destructive tools also need the site-wide unlock under Settings. Tools nobody has rated count as Write.', 'windcodex-ai-agent-control' ) );
+		?>
+		<p class="wcac-help" style="margin-top:0;"><?php esc_html_e( 'Read tools need read access, Write tools need write access, and Destructive tools also need both delete switches under AI Agent > Safety. Tools nobody has rated count as Write.', 'windcodex-ai-agent-control' ); ?></p>
+		<?php
 		?>
 		<?php $wcac_total = max( 1, count( $tools ) ); ?>
 		<div class="wcac-toolbar2">
@@ -1622,7 +1592,7 @@ class WCAC_Admin_UI {
 			<?php wp_nonce_field( 'wcac_save_tiers' ); ?>
 
 			<section class="wcac-card is-flush">
-				<div class="wcac-permbar" data-wcac-ignore-dirty>
+				<div class="wcac-permbar is-tools" data-wcac-ignore-dirty>
 					<?php self::search_box( __( 'Search tools…', 'windcodex-ai-agent-control' ) ); ?>
 					<select data-wcac-provider aria-label="<?php esc_attr_e( 'Plugin', 'windcodex-ai-agent-control' ); ?>">
 						<option value=""><?php esc_html_e( 'All plugins', 'windcodex-ai-agent-control' ); ?></option>
@@ -1701,7 +1671,9 @@ class WCAC_Admin_UI {
 								</div>
 								<div>
 									<span class="wcac-risk is-<?php echo esc_attr( $tool['tier'] ); ?>"><?php echo esc_html( self::risk_label( $tool['tier'] ) ); ?></span>
-									<div class="wcac-source"><?php echo esc_html( self::source_label( $tool['source'] ) ); ?></div>
+									<?php if ( $is_override || WCAC_Tiers::SOURCE_UNRATED === $tool['source'] ) : ?>
+										<div class="wcac-source"><?php echo esc_html( self::source_label( $tool['source'] ) ); ?></div>
+									<?php endif; ?>
 								</div>
 								<div>
 									<select name="tiers[<?php echo esc_attr( $tool['name'] ); ?>]" class="<?php echo $is_override ? 'is-set' : ''; ?>" aria-label="<?php echo esc_attr( $tool['label'] ); ?>">
@@ -1743,7 +1715,7 @@ class WCAC_Admin_UI {
 			'write_access_required'             => __( 'The tool changes things, and AI apps only have read access.', 'windcodex-ai-agent-control' ),
 			'destructive_locked_site_wide'      => __( 'Destructive tools are locked for the whole site.', 'windcodex-ai-agent-control' ),
 			'destructive_switch_off'            => __( 'The destructive switch is off.', 'windcodex-ai-agent-control' ),
-			'access_expired'                    => __( 'AI access has ended.', 'windcodex-ai-agent-control' ),
+			'access_expired'                    => __( 'The agent\'s access has ended.', 'windcodex-ai-agent-control' ),
 			'blocked_meta_tool'                 => __( 'This tool runs other tools, so it is always blocked.', 'windcodex-ai-agent-control' ),
 			'blocked_admin_tool'                => __( 'This tool administers the site (plugins, themes, users, settings or code), so it is always blocked.', 'windcodex-ai-agent-control' ),
 			'ability_invalid_input'             => __( 'The tool did not accept what the app sent.', 'windcodex-ai-agent-control' ),
@@ -1821,7 +1793,6 @@ class WCAC_Admin_UI {
 			'blocked' => array( 'lock', __( 'Blocked', 'windcodex-ai-agent-control' ), __( 'refused by your rules', 'windcodex-ai-agent-control' ) ),
 		);
 
-		self::hero( __( 'Activity', 'windcodex-ai-agent-control' ), __( 'What your AI apps did on this site in the last 7 days, including what was refused. What an app sent and received is never stored.', 'windcodex-ai-agent-control' ) );
 		?>
 		<div class="wcac-alog-tiles">
 			<?php foreach ( $tiles as $key => $tile ) : ?>
@@ -1835,7 +1806,9 @@ class WCAC_Admin_UI {
 			<?php endforeach; ?>
 		</div>
 
-		<section class="wcac-card is-flush wcac-alog">
+		<?php self::calls_chart(); ?>
+
+		<section class="wcac-card is-flush wcac-alog" data-wcac-more="20" data-wcac-more-label="<?php esc_attr_e( 'Show more', 'windcodex-ai-agent-control' ); ?>">
 			<form method="get" action="<?php echo esc_url( admin_url( 'admin.php' ) ); ?>" class="wcac-alog-bar" data-wcac-autosubmit>
 				<input type="hidden" name="page" value="<?php echo esc_attr( WCAC_Admin::PAGE ); ?>">
 				<input type="hidden" name="tab" value="activity">
@@ -1925,25 +1898,41 @@ class WCAC_Admin_UI {
 					</dl>
 				</details>
 			<?php endforeach; ?>
-			<div class="wcac-tablefoot"><span><?php esc_html_e( 'The 100 most recent calls from the last 7 days.', 'windcodex-ai-agent-control' ); ?></span></div>
+			<div class="wcac-tablefoot"><span><?php esc_html_e( 'The 100 most recent calls from the last 7 days. What an app sent and received is never stored.', 'windcodex-ai-agent-control' ); ?></span></div>
 		</section>
 		<?php
 	}
 
+	/** Calls on each of the last 7 days, the period the log is kept. Hidden when there are none. */
+	private static function calls_chart() {
+		$daily = WCAC_Activity::daily( 7 );
+		$total = 0;
+		$max   = 1;
+		foreach ( $daily as $day ) {
+			$total += $day['c'];
+			$max    = max( $max, $day['c'] );
+		}
+		if ( ! $total ) {
+			return;
+		}
+		// The log groups by GMT day; noon keeps the same day in every time zone near it.
+		$date = static function ( $ymd ) {
+			return wp_date( get_option( 'date_format' ), strtotime( $ymd . ' 12:00:00 UTC' ), new DateTimeZone( 'UTC' ) );
+		};
+		self::card_open( __( 'Calls per day', 'windcodex-ai-agent-control' ), '', 'chart-bar', 'wcac-actchart' );
+		?>
+		<div class="wcac-bars" role="img" aria-label="<?php esc_attr_e( 'Calls per day over the last 7 days', 'windcodex-ai-agent-control' ); ?>">
+			<?php foreach ( $daily as $day ) : ?>
+				<?php $h = $day['c'] > 0 ? max( 4, (int) round( $day['c'] / $max * 100 ) ) : 3; ?>
+				<div class="wcac-bar <?php echo 0 === $day['c'] ? 'is-empty' : ''; ?>" title="<?php echo esc_attr( $date( $day['date'] ) . ': ' . $day['c'] ); ?>"><span><b><?php echo esc_html( number_format_i18n( $day['c'] ) ); ?></b><i style="height:<?php echo (int) $h; ?>%"></i></span></div>
+			<?php endforeach; ?>
+		</div>
+		<div class="wcac-bars-axis"><span><?php echo esc_html( $date( $daily[0]['date'] ) ); ?></span><span><?php echo esc_html( $date( $daily[ count( $daily ) - 1 ]['date'] ) ); ?></span></div>
+		<?php
+		self::card_close();
+	}
+
 	/* ---------- Settings ---------- */
-
-	private static function settings_sections() {
-		return array(
-			'general' => array( __( 'General', 'windcodex-ai-agent-control' ), 'admin-generic' ),
-			'safety'  => array( __( 'Safety', 'windcodex-ai-agent-control' ), 'shield' ),
-			'connect' => array( __( 'Connection', 'windcodex-ai-agent-control' ), 'admin-links' ),
-		);
-	}
-
-	/** The valid section keys, for the save handler. */
-	public static function settings_section_keys() {
-		return self::settings_sections();
-	}
 
 	/**
 	 * Plain-text facts about this install for a support request. No keys, secrets, tokens, names or addresses.
@@ -1983,87 +1972,35 @@ class WCAC_Admin_UI {
 		return implode( "\n", $lines );
 	}
 
-	/**
-	 * Four facts at the top of Settings: are agents running, are deletes locked, can apps register
-	 * themselves, and did the server pass the connection check. Each one opens the setting behind it.
-	 *
-	 * @param array      $links Where each fact leads: safety, general, connection.
-	 * @param array|bool $check The last connection check, or false.
-	 */
-	private static function settings_status( $links, $check ) {
-		$paused   = WCAC_Killswitch::is_paused();
-		$unlocked = WCAC_Permissions::is_destructive_unlocked();
-		$dcr      = WCAC_OAuth::dcr_enabled();
-		if ( ! is_array( $check ) ) {
-			$check_state = array( 'is-idle', __( 'Not run yet', 'windcodex-ai-agent-control' ), __( 'Run it if an app cannot connect.', 'windcodex-ai-agent-control' ) );
-		} else {
-			$bad = 0;
-			foreach ( $check as $row ) {
-				if ( 'bad' === $row[0] ) {
-					++$bad;
-				}
-			}
-			$check_state = $bad
-				/* translators: %d: number of problems */
-				? array( 'is-bad', __( 'Problem found', 'windcodex-ai-agent-control' ), sprintf( _n( '%d check failed. See the fix below.', '%d checks failed. See the fixes below.', $bad, 'windcodex-ai-agent-control' ), $bad ) )
-				: array( 'is-ok', __( 'Passed', 'windcodex-ai-agent-control' ), __( 'Your server lets AI apps in.', 'windcodex-ai-agent-control' ) );
-		}
-		$facts = array(
-			array( $paused ? 'controls-pause' : 'controls-play', $paused ? 'is-bad' : 'is-ok', __( 'AI access', 'windcodex-ai-agent-control' ), $paused ? __( 'Stopped', 'windcodex-ai-agent-control' ) : __( 'On', 'windcodex-ai-agent-control' ), $paused ? __( 'Every call is refused until you resume.', 'windcodex-ai-agent-control' ) : __( 'Emergency stop is ready if you need it.', 'windcodex-ai-agent-control' ), $links['safety'] ),
-			array( $unlocked ? 'unlock' : 'lock', $unlocked ? 'is-warn' : 'is-ok', __( 'Destructive tools', 'windcodex-ai-agent-control' ), $unlocked ? __( 'Unlocked', 'windcodex-ai-agent-control' ) : __( 'Locked', 'windcodex-ai-agent-control' ), $unlocked ? __( 'With the destructive switch on, AI apps can delete.', 'windcodex-ai-agent-control' ) : __( 'The safe default.', 'windcodex-ai-agent-control' ), $links['safety'] ),
-			array( 'admin-links', $dcr ? 'is-ok' : 'is-idle', __( 'One-address setup', 'windcodex-ai-agent-control' ), $dcr ? __( 'On', 'windcodex-ai-agent-control' ) : __( 'Off', 'windcodex-ai-agent-control' ), $dcr ? __( 'Apps connect from your site address.', 'windcodex-ai-agent-control' ) : __( 'Apps need a client ID and secret.', 'windcodex-ai-agent-control' ), $links['general'] ),
-			array( 'yes-alt', $check_state[0], __( 'Connection check', 'windcodex-ai-agent-control' ), $check_state[1], $check_state[2], $links['connection'] ),
-		);
+	private static function settings_tab() {
+		$section = self::current_section( 'settings' );
 		?>
-		<div class="wcac-setstatus">
-			<?php foreach ( $facts as $f ) : ?>
-				<a class="wcac-setstatus-item <?php echo esc_attr( $f[1] ); ?>" href="<?php echo esc_url( $f[5] ); ?>">
-					<span class="wcac-tile2-icon" aria-hidden="true"><?php WCAC_Icons::render( $f[0] ); ?></span>
-					<span class="wcac-setstatus-body">
-						<span class="wcac-setstatus-label"><?php echo esc_html( $f[2] ); ?></span>
-						<span class="wcac-setstatus-value"><?php echo esc_html( $f[3] ); ?></span>
-						<span class="wcac-setstatus-sub"><?php echo esc_html( $f[4] ); ?></span>
-					</span>
-				</a>
-			<?php endforeach; ?>
+		<div class="wcac-split">
+			<?php self::side_nav( 'settings', $section, __( 'Settings sections', 'windcodex-ai-agent-control' ) ); ?>
+			<div>
+				<?php
+				if ( 'tools' === $section ) {
+					self::tools_tab();
+				} elseif ( 'advanced' === $section ) {
+					self::advanced_section();
+				} else {
+					self::general_section();
+				}
+				?>
+			</div>
 		</div>
 		<?php
 	}
 
-	private static function settings_tab() {
-		$unlocked = WCAC_Permissions::is_destructive_unlocked();
+	private static function general_section() {
 		$remove   = (bool) get_option( WCAC_Cleanup::OPTION_REMOVE_DATA, false );
-		$paused   = WCAC_Killswitch::is_paused();
-		$sections = self::settings_sections();
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only navigation.
-		$section  = isset( $_GET['section'] ) ? sanitize_key( wp_unslash( $_GET['section'] ) ) : 'general';
-		$section  = isset( $sections[ $section ] ) ? $section : 'general';
-		$check    = get_transient( WCAC_Admin::CHECK_TRANSIENT );
-		$routes   = self::bypass_routes();
-		$panel    = static function () {
-			return ''; // One page: every section is shown.
-		};
-
-		self::hero( __( 'Settings', 'windcodex-ai-agent-control' ), __( 'Site-wide switches, connection options and data handling. What AI apps may use is under AI access.', 'windcodex-ai-agent-control' ) );
-		self::settings_status(
-			array(
-				'safety'     => '#wcac-set-safety',
-				'general'    => '#wcac-set-general',
-				'connection' => '#wcac-set-connection',
-			),
-			$check
-		);
 		?>
-		<div class="wcac-onepage">
-			<div>
 				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-dirty>
 					<input type="hidden" name="action" value="wcac_save_settings">
-					<input type="hidden" name="section" value="<?php echo esc_attr( $section ); ?>" data-wcac-section-field>
+					<input type="hidden" name="section" value="general">
 					<?php wp_nonce_field( 'wcac_save_settings' ); ?>
-
 					<?php
 					// General.
-					echo '<span class="wcac-anchor" id="wcac-set-general"></span>';
 					self::card_open( __( 'General', 'windcodex-ai-agent-control' ), __( 'How AI apps connect, and what happens to your data.', 'windcodex-ai-agent-control' ), 'admin-generic' );
 					self::field_open( __( 'Let AI apps register themselves', 'windcodex-ai-agent-control' ), __( 'An app connects from just your site address. Nothing is allowed until you approve it.', 'windcodex-ai-agent-control' ) );
 					self::switch_field(
@@ -2082,6 +2019,7 @@ class WCAC_Admin_UI {
 					);
 					self::field_close();
 					?>
+
 					<p class="wcac-cardnote">
 						<?php
 						/* translators: %d: number of days of activity kept */
@@ -2089,33 +2027,24 @@ class WCAC_Admin_UI {
 						?>
 					</p>
 					<?php self::card_close(); ?>
+					<div class="wcac-savebar">
+						<span class="wcac-savebar-note"><?php esc_html_e( 'These settings apply to the whole site.', 'windcodex-ai-agent-control' ); ?></span>
+						<button type="submit" class="button button-primary"><?php esc_html_e( 'Save settings', 'windcodex-ai-agent-control' ); ?></button>
+					</div>
+				</form>
+		<?php
+	}
 
+	private static function advanced_section() {
+		$check  = get_transient( WCAC_Admin::CHECK_TRANSIENT );
+		$routes = self::bypass_routes();
+		?>
+				<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-dirty>
+					<input type="hidden" name="action" value="wcac_save_settings">
+					<input type="hidden" name="section" value="advanced">
+					<?php wp_nonce_field( 'wcac_save_settings' ); ?>
 					<?php
-					// Safety.
-					echo '<span class="wcac-anchor" id="wcac-set-safety"></span>';
-					self::card_open( __( 'Safety', 'windcodex-ai-agent-control' ), __( 'What an AI app can never do without you.', 'windcodex-ai-agent-control' ), 'shield', $paused ? 'is-danger' : '' );
-					self::field_open( __( 'Emergency stop', 'windcodex-ai-agent-control' ), __( 'Disconnects every app and refuses all calls until you resume. Nothing is deleted.', 'windcodex-ai-agent-control' ) );
-					?>
-						<?php if ( $paused ) : ?>
-							<button type="submit" form="wcac-resume-form" class="button button-primary"><?php esc_html_e( 'Resume AI access', 'windcodex-ai-agent-control' ); ?></button>
-							<span class="wcac-status-text is-bad"><?php esc_html_e( 'AI access is stopped.', 'windcodex-ai-agent-control' ); ?></span>
-						<?php else : ?>
-							<button type="submit" form="wcac-stop-form" class="button wcac-btn-danger"><?php esc_html_e( 'Stop AI access now', 'windcodex-ai-agent-control' ); ?></button>
-							<span class="wcac-status-text"><?php esc_html_e( 'Also in the admin bar on every screen.', 'windcodex-ai-agent-control' ); ?></span>
-						<?php endif; ?>
-					<?php
-					self::field_close();
-					self::field_open( __( 'Destructive tools', 'windcodex-ai-agent-control' ), __( 'Deletes, bulk changes and find and replace. The destructive switch under AI access and write access are also needed.', 'windcodex-ai-agent-control' ) );
-					self::switch_field(
-						'unlock',
-						$unlocked,
-						__( 'Allow destructive tools on this site', 'windcodex-ai-agent-control' ),
-						$unlocked
-							? __( 'Unlocked. With the destructive switch on, AI apps can delete and overwrite.', 'windcodex-ai-agent-control' )
-							: __( 'Locked. This is the safe default.', 'windcodex-ai-agent-control' ),
-						true
-					);
-					self::field_close();
+					self::card_open( __( 'Connection', 'windcodex-ai-agent-control' ), __( 'How your site sees the app that calls it. To check that an app can get in, use Test connection under AI Agent > Connect.', 'windcodex-ai-agent-control' ), 'location' );
 					self::field_open( __( 'Other AI connectors', 'windcodex-ai-agent-control' ), __( 'Plugins with their own connector are not limited by the permissions here.', 'windcodex-ai-agent-control' ) );
 					?>
 						<?php if ( empty( $routes ) ) : ?>
@@ -2130,13 +2059,8 @@ class WCAC_Admin_UI {
 						<?php endif; ?>
 					<?php
 					self::field_close();
-					self::card_close();
 					?>
-
 					<?php
-					// Connection.
-					echo '<span class="wcac-anchor" id="wcac-set-connection"></span>';
-					self::card_open( __( 'Connection', 'windcodex-ai-agent-control' ), __( 'How your site sees the app that calls it, and whether your server lets it in.', 'windcodex-ai-agent-control' ), 'location' );
 					self::field_open( __( 'Visitor address', 'windcodex-ai-agent-control' ), __( 'Used for rate limits. Behind a proxy or CDN, choose it here.', 'windcodex-ai-agent-control' ), 'wcac-ip-source' );
 					?>
 						<select id="wcac-ip-source" name="ip_source">
@@ -2147,19 +2071,8 @@ class WCAC_Admin_UI {
 						<p class="wcac-help"><?php echo esc_html( sprintf( /* translators: %s: IP address */ __( 'Right now this site sees your address as %s.', 'windcodex-ai-agent-control' ), '' !== WCAC_Limiter::visitor_ip() ? WCAC_Limiter::visitor_ip() : __( 'unknown', 'windcodex-ai-agent-control' ) ) ); ?> <?php esc_html_e( 'Only pick a proxy option if your site really is behind that proxy, or anyone could pretend to be another address.', 'windcodex-ai-agent-control' ); ?></p>
 					<?php
 					self::field_close();
-					self::field_open( __( 'Connection check', 'windcodex-ai-agent-control' ), __( 'Run it if an app says 401 or cannot find the sign-in settings.', 'windcodex-ai-agent-control' ) );
 					?>
-						<button type="submit" form="wcac-check-form" class="button"><?php esc_html_e( 'Run connection check', 'windcodex-ai-agent-control' ); ?></button>
-						<span class="wcac-status-text"><?php esc_html_e( 'Tests the Authorization header and the sign-in discovery addresses.', 'windcodex-ai-agent-control' ); ?></span>
-						<?php if ( is_array( $check ) ) : ?>
-							<ul class="wcac-checklist" style="margin-top:12px;">
-								<?php foreach ( $check as $row ) : ?>
-									<li class="is-<?php echo esc_attr( $row[0] ); ?>"><strong><?php echo esc_html( 'ok' === $row[0] ? __( 'OK', 'windcodex-ai-agent-control' ) : ( 'bad' === $row[0] ? __( 'Problem', 'windcodex-ai-agent-control' ) : __( 'Could not test', 'windcodex-ai-agent-control' ) ) ); ?></strong> <?php echo esc_html( $row[1] ); ?></li>
-								<?php endforeach; ?>
-							</ul>
-						<?php endif; ?>
 					<?php
-					self::field_close();
 					self::card_close();
 
 					self::card_open( __( 'Support information', 'windcodex-ai-agent-control' ), __( 'Copy this into a support request. It holds versions and states only: no keys, secrets, tokens, names or addresses.', 'windcodex-ai-agent-control' ), 'clipboard' );
@@ -2169,28 +2082,11 @@ class WCAC_Admin_UI {
 					<?php
 					self::card_close();
 					?>
-
-					<div class="wcac-savebar" data-wcac-savebar>
+					<div class="wcac-savebar">
 						<span class="wcac-savebar-note"><?php esc_html_e( 'These settings apply to the whole site.', 'windcodex-ai-agent-control' ); ?></span>
 						<button type="submit" class="button button-primary"><?php esc_html_e( 'Save settings', 'windcodex-ai-agent-control' ); ?></button>
 					</div>
 				</form>
-
-				<?php // One-click actions live in their own small forms, so they can sit inside the cards above without nesting forms. ?>
-				<form id="wcac-stop-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-wcac-confirm="<?php echo esc_attr__( 'Stop all AI access and disconnect every app?', 'windcodex-ai-agent-control' ); ?>">
-					<input type="hidden" name="action" value="wcac_stop_all">
-					<?php wp_nonce_field( 'wcac_stop_all' ); ?>
-				</form>
-				<form id="wcac-resume-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<input type="hidden" name="action" value="wcac_resume_all">
-					<?php wp_nonce_field( 'wcac_resume_all' ); ?>
-				</form>
-				<form id="wcac-check-form" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-					<input type="hidden" name="action" value="wcac_connection_check">
-					<?php wp_nonce_field( 'wcac_connection_check' ); ?>
-				</form>
-			</div>
-		</div>
 		<?php
 	}
 }

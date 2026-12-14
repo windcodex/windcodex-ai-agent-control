@@ -8,7 +8,7 @@ if ( ! defined( 'WP_UNINSTALL_PLUGIN' ) ) {
 
 // AI Agent Control Pro uses the same settings and logs. If it is installed, deleting the
 // free plugin (for example after upgrading) must not remove that data.
-if ( file_exists( WP_PLUGIN_DIR . '/windcodex-agent-control-pro/windcodex-agent-control-pro.php' ) ) {
+if ( file_exists( WP_PLUGIN_DIR . '/windcodex-ai-agent-control-pro/windcodex-ai-agent-control-pro.php' ) ) {
 	return;
 }
 

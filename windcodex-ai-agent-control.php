@@ -3,7 +3,7 @@
  * Plugin Name:       WindCodex AI Agent Control
  * Plugin URI:        https://windcodex.com/
  * Description:       Control what AI apps such as Claude and ChatGPT can do on your WordPress site. Per-tool permissions, a destructive-tool lock, masking of customer details and a kill switch.
- * Version:           1.0.0
+ * Version:           1.1.0
  * Requires at least: 6.9
  * Requires PHP:      7.4
  * Author:            WindCodex
@@ -65,7 +65,7 @@ if ( defined( 'WCAC_PRO' ) ) {
 	return;
 }
 
-define( 'WCAC_VERSION', '1.0.0' );
+define( 'WCAC_VERSION', '1.1.0' );
 define( 'WCAC_DB_VERSION', '2' ); // Raise when a table changes.
 define( 'WCAC_PLUGIN_FILE', __FILE__ );
 define( 'WCAC_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
