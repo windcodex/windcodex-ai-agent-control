@@ -121,6 +121,20 @@ When the AI app calls a tool, the result goes back to that app: for example the 
 * HTTPS on a publicly reachable domain
 * A web server that passes the `Authorization` header to PHP. Some hosts do not. See the questions below.
 
+= AI Agent Control Pro =
+
+This free plugin gives every connected AI app the same permissions. AI Agent Control Pro is a paid upgrade, sold on windcodex.com, for sites that need more:
+
+* **Separate access for each AI app** – Its own agent, permissions and sign-in.
+* **100 built-in tools** – Adds SEO, image optimization, page blocks, widgets, bulk edits, redirects and more.
+* **Approvals** – Hold risky calls until you approve them.
+* **WooCommerce store limits** – Cap price changes, discounts, refunds and coupons.
+* **Undo** – Reverse changes made with its built-in tools for 30 days.
+* **Longer activity log** – 90 days, with CSV export and alerts.
+* **Working hours and allowed IP addresses** – Choose when, and from where, an AI app may act.
+
+Pro replaces the free plugin and keeps your settings. [See AI Agent Control Pro](https://windcodex.com/product/ai-agent-control-pro/?utm_source=wporg&utm_medium=readme&utm_campaign=agent-control)
+
 = Documentation & Support =
 
 * 📖 [AI Agent Control documentation](https://docs.windcodex.com/docs/ai-agent-control/) – setup guides and settings explained
